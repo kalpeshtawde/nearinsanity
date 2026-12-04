@@ -502,3 +502,41 @@ class HomepageGalleryTests(TestCase):
         self.make("Flagged", flagged=True)
         resp = self.client.get(reverse("gallery-list"))
         self.assertTrue(resp.data["results"][0]["show_on_homepage"])
+
+
+class HeroGalleryTests(TestCase):
+    """Hero endpoint returns only the newest flagged published image."""
+
+    def setUp(self):
+        self.client = APIClient()
+
+    def make(self, title, hero=False, published=True):
+        return GalleryImage.objects.create(
+            title=title,
+            image=make_image_file(),
+            show_in_hero=hero,
+            is_published=published,
+        )
+
+    def test_empty_when_nothing_flagged(self):
+        self.make("Plain")
+        resp = self.client.get(reverse("gallery-hero"))
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.data, [])
+
+    def test_only_latest_flagged_returned(self):
+        self.make("First flagged", hero=True)
+        latest = self.make("Second flagged", hero=True)
+        resp = self.client.get(reverse("gallery-hero"))
+        self.assertEqual(len(resp.data), 1)
+        self.assertEqual(resp.data[0]["id"], str(latest.id))
+
+    def test_unpublished_flagged_excluded(self):
+        self.make("Hidden", hero=True, published=False)
+        resp = self.client.get(reverse("gallery-hero"))
+        self.assertEqual(resp.data, [])
+
+    def test_flag_exposed_in_serializer(self):
+        self.make("Flagged", hero=True)
+        resp = self.client.get(reverse("gallery-list"))
+        self.assertTrue(resp.data["results"][0]["show_in_hero"])

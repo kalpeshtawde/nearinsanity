@@ -1,5 +1,9 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { fetchGalleryCartoons, fetchHomepageCartoons } from './gallery-api';
+import {
+  fetchGalleryCartoons,
+  fetchHeroCartoon,
+  fetchHomepageCartoons,
+} from './gallery-api';
 import { useAuth } from './auth';
 import { useSelection } from './selection';
 import {
@@ -1379,8 +1383,23 @@ export function SalesLetterSection() {
 
 export function HomePage() {
   const [resolved, setResolved] = useState<Record<string, Resolution>>({});
-  // Hero artwork: the framed Thanksgiving cartoon with the engraved plaque.
-  const featured = THANKSGIVING_CARTOON;
+  // Hero artwork: the newest admin-flagged cartoon, else the framed
+  // Thanksgiving cartoon.
+  const [featured, setFeatured] = useState<Cartoon>(THANKSGIVING_CARTOON);
+
+  useEffect(() => {
+    let alive = true;
+    fetchHeroCartoon()
+      .then((cartoon) => {
+        if (alive && cartoon) setFeatured(cartoon);
+      })
+      .catch(() => {
+        /* API unavailable — default artwork stays in place */
+      });
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   const handleImgError = (cartoon: Cartoon) => {
     setResolved((prev) => advanceResolution(prev, cartoon.id));

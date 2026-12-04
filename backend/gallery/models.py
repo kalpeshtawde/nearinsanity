@@ -49,6 +49,10 @@ class GalleryImage(models.Model):
         default=False,
         help_text="Feature this cartoon in the homepage pack showcase.",
     )
+    show_in_hero = models.BooleanField(
+        default=False,
+        help_text="Feature this cartoon in the homepage hero (latest flagged wins).",
+    )
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 

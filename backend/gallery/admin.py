@@ -21,11 +21,18 @@ class GalleryImageAdmin(admin.ModelAdmin):
         "tag",
         "is_published",
         "show_on_homepage",
+        "show_in_hero",
         "created_at",
         "id",
     )
     list_display_links = ("thumbnail", "title")
-    list_filter = ("is_published", "show_on_homepage", "tag", "created_at")
+    list_filter = (
+        "is_published",
+        "show_on_homepage",
+        "show_in_hero",
+        "tag",
+        "created_at",
+    )
     search_fields = ("title", "slug", "tag", "description", "alt_text")
     readonly_fields = ("id", "preview", "created_at", "updated_at")
     prepopulated_fields = {"slug": ("title",)}
@@ -45,6 +52,7 @@ class GalleryImageAdmin(admin.ModelAdmin):
                     "alt_text",
                     "is_published",
                     "show_on_homepage",
+                    "show_in_hero",
                 )
             },
         ),

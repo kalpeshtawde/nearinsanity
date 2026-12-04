@@ -40,6 +40,7 @@ class GalleryImageSerializer(serializers.ModelSerializer):
             "alt_text",
             "is_published",
             "show_on_homepage",
+            "show_in_hero",
             "created_at",
             "updated_at",
         )

@@ -74,3 +74,18 @@ export async function fetchHomepageCartoons(): Promise<Cartoon[]> {
   const data = (await res.json()) as GalleryImageDto[];
   return data.map(toCartoon).filter((c): c is Cartoon => c !== null);
 }
+
+/**
+ * The cartoon for the homepage hero: the newest published image flagged for
+ * the hero, or null when none is flagged (the client keeps its default art).
+ */
+export async function fetchHeroCartoon(): Promise<Cartoon | null> {
+  const res = await fetch(`${API_BASE}/api/v1/gallery/hero/`, {
+    credentials: 'omit',
+    headers: { Accept: 'application/json' },
+  });
+  if (!res.ok) throw new Error(`hero gallery API responded ${res.status}`);
+  const data = (await res.json()) as GalleryImageDto[];
+  const first = data[0];
+  return first ? toCartoon(first) : null;
+}

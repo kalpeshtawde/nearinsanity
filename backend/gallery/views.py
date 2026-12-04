@@ -48,6 +48,24 @@ class HomepageGalleryView(generics.ListAPIView):
         return flagged
 
 
+class HeroGalleryView(generics.ListAPIView):
+    """The cartoon shown in the homepage hero.
+
+    Returns the newest published image flagged for the hero (at most one).
+    Empty when nothing is flagged, so the client keeps its default artwork.
+    """
+
+    serializer_class = GalleryImageSerializer
+    pagination_class = None
+
+    def get_queryset(self):
+        return list(
+            GalleryImage.objects.filter(
+                is_published=True, show_in_hero=True
+            ).order_by("-created_at")[:1]
+        )
+
+
 class AdminGalleryViewSet(viewsets.ModelViewSet):
     """Full CRUD for staff — upload, edit, publish, or delete gallery images.
 
