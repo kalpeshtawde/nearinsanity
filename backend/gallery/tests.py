@@ -445,3 +445,60 @@ class StripeApiTests(TestCase):
         self.assertEqual(second.status_code, 200)
         self.user.credit_account.refresh_from_db()
         self.assertEqual(self.user.credit_account.balance, 110)
+
+
+class HomepageGalleryTests(TestCase):
+    """Homepage showcase: flagged images first, latest fill the rest."""
+
+    def setUp(self):
+        self.client = APIClient()
+
+    def make(self, title, flagged=False, published=True):
+        return GalleryImage.objects.create(
+            title=title,
+            image=make_image_file(),
+            show_on_homepage=flagged,
+            is_published=published,
+        )
+
+    def test_returns_latest_four_when_nothing_flagged(self):
+        for i in range(6):
+            self.make(f"Cartoon {i}")
+        resp = self.client.get(reverse("gallery-homepage"))
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(len(resp.data), 4)
+        # Newest first.
+        self.assertEqual(
+            [item["title"] for item in resp.data],
+            ["Cartoon 5", "Cartoon 4", "Cartoon 3", "Cartoon 2"],
+        )
+
+    def test_flagged_first_then_latest_fill(self):
+        self.make("Oldest")
+        first = self.make("Flagged A", flagged=True)
+        self.make("Middle")
+        second = self.make("Flagged B", flagged=True)
+        self.make("Newest")
+        resp = self.client.get(reverse("gallery-homepage"))
+        titles = [item["title"] for item in resp.data]
+        self.assertEqual(len(titles), 4)
+        self.assertIn("Flagged A", titles)
+        self.assertIn("Flagged B", titles)
+        # Flagged images lead.
+        self.assertEqual(set(titles[:2]), {"Flagged A", "Flagged B"})
+        # Remaining slots are the newest non-flagged.
+        self.assertEqual(set(titles[2:]), {"Newest", "Middle"})
+        self.assertEqual(resp.data[0]["id"], str(second.id))
+
+    def test_unpublished_flagged_excluded(self):
+        self.make("Hidden flagged", flagged=True, published=False)
+        self.make("Visible")
+        resp = self.client.get(reverse("gallery-homepage"))
+        titles = [item["title"] for item in resp.data]
+        self.assertNotIn("Hidden flagged", titles)
+        self.assertIn("Visible", titles)
+
+    def test_flag_exposed_in_serializer(self):
+        self.make("Flagged", flagged=True)
+        resp = self.client.get(reverse("gallery-list"))
+        self.assertTrue(resp.data["results"][0]["show_on_homepage"])

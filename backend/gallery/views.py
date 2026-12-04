@@ -26,6 +26,28 @@ class GalleryDetailView(generics.RetrieveAPIView):
         return get_object_or_404(queryset, pk=self.kwargs["pk"])
 
 
+class HomepageGalleryView(generics.ListAPIView):
+    """Images for the homepage pack showcase.
+
+    Flagged images come first (newest flagged first); any remaining slots are
+    filled with the newest non-flagged images, up to four total.
+    """
+
+    serializer_class = GalleryImageSerializer
+    pagination_class = None
+
+    def get_queryset(self):
+        base = GalleryImage.objects.filter(is_published=True)
+        flagged = list(base.filter(show_on_homepage=True).order_by("-created_at")[:4])
+        if len(flagged) < 4:
+            excluded = [image.id for image in flagged]
+            flagged += list(
+                base.exclude(id__in=excluded)
+                .order_by("-created_at")[: 4 - len(flagged)]
+            )
+        return flagged
+
+
 class AdminGalleryViewSet(viewsets.ModelViewSet):
     """Full CRUD for staff — upload, edit, publish, or delete gallery images.
 

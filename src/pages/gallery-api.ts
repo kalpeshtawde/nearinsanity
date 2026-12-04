@@ -60,3 +60,17 @@ export async function fetchGalleryCartoons(): Promise<Cartoon[]> {
     .map(toCartoon)
     .filter((c): c is Cartoon => c !== null);
 }
+/**
+ * Images for the homepage pack showcase: admin-flagged cartoons first,
+ * newest-first, with the latest non-flagged images filling remaining slots
+ * (up to four). Returns a plain list (no pagination).
+ */
+export async function fetchHomepageCartoons(): Promise<Cartoon[]> {
+  const res = await fetch(`${API_BASE}/api/v1/gallery/homepage/`, {
+    credentials: 'omit',
+    headers: { Accept: 'application/json' },
+  });
+  if (!res.ok) throw new Error(`homepage gallery API responded ${res.status}`);
+  const data = (await res.json()) as GalleryImageDto[];
+  return data.map(toCartoon).filter((c): c is Cartoon => c !== null);
+}

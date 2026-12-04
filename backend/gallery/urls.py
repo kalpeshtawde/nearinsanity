@@ -10,6 +10,11 @@ router.register(r"gallery", views.AdminGalleryViewSet, basename="admin-gallery")
 urlpatterns = [
     # Public read-only API (published images only)
     path("gallery/", views.GalleryListView.as_view(), name="gallery-list"),
+    path(
+        "gallery/homepage/",
+        views.HomepageGalleryView.as_view(),
+        name="gallery-homepage",
+    ),
     path("gallery/<uuid:pk>/", views.GalleryDetailView.as_view(), name="gallery-detail"),
     # Accounts + credits (token auth)
     path("auth/register/", views.RegisterView.as_view(), name="auth-register"),

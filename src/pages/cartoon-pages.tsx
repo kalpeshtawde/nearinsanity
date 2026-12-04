@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { fetchGalleryCartoons } from './gallery-api';
+import { fetchGalleryCartoons, fetchHomepageCartoons } from './gallery-api';
 import { useAuth } from './auth';
 import { useSelection } from './selection';
 import {
@@ -669,11 +669,11 @@ function ArtShowcase() {
   const [resolved, setResolved] = useState<Record<string, Resolution>>({});
   const [assets, setAssets] = useState<Cartoon[]>(COLLAGE_ASSETS);
 
-  // Show the latest published cartoons from the gallery; fall back to the
-  // bundled artwork when the API is unavailable.
+  // Homepage showcase: admin-flagged cartoons first, latest filling the rest.
+  // Falls back to the bundled artwork when the API is unavailable.
   useEffect(() => {
     let alive = true;
-    fetchGalleryCartoons()
+    fetchHomepageCartoons()
       .then((items) => {
         if (alive && items.length > 0) setAssets(items.slice(0, 4));
       })

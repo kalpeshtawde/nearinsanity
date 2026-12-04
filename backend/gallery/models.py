@@ -45,6 +45,10 @@ class GalleryImage(models.Model):
         default=True,
         help_text="Unpublished images are hidden from the public API.",
     )
+    show_on_homepage = models.BooleanField(
+        default=False,
+        help_text="Feature this cartoon in the homepage pack showcase.",
+    )
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
