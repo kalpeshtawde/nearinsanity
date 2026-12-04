@@ -667,12 +667,30 @@ export function CheckoutPage() {
 /** Large 2×2 showcase of all four uploaded cartoon assets. */
 function ArtShowcase() {
   const [resolved, setResolved] = useState<Record<string, Resolution>>({});
+  const [assets, setAssets] = useState<Cartoon[]>(COLLAGE_ASSETS);
+
+  // Show the latest published cartoons from the gallery; fall back to the
+  // bundled artwork when the API is unavailable.
+  useEffect(() => {
+    let alive = true;
+    fetchGalleryCartoons()
+      .then((items) => {
+        if (alive && items.length > 0) setAssets(items.slice(0, 4));
+      })
+      .catch(() => {
+        /* API unavailable — static collage stays in place */
+      });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
   const handleImgError = (cartoon: Cartoon) => {
     setResolved((prev) => advanceResolution(prev, cartoon.id));
   };
   return (
     <div className="ni-showcase" aria-hidden="true">
-      {COLLAGE_ASSETS.map((cartoon, i) => (
+      {assets.map((cartoon, i) => (
         <a
           key={cartoon.id}
           className={`ni-showcard ni-showcard--${i + 1}`}
