@@ -201,6 +201,13 @@ function Header({ route }: { route: string }) {
           >
             Gallery
           </a>
+          <button
+            type="button"
+            className="ni-nav-cta"
+            onClick={() => goToSection('ni-personalize')}
+          >
+            Engraving Sample
+          </button>
           {account ? (
             <>
               <span className="ni-credits-chip" title={account.email}>
@@ -242,13 +249,6 @@ function Header({ route }: { route: string }) {
               Sign in
             </a>
           )}
-          <button
-            type="button"
-            className="ni-nav-cta"
-            onClick={() => goToSection('ni-personalize')}
-          >
-            Engraving Sample
-          </button>
         </nav>
       </div>
     </header>
