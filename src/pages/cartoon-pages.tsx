@@ -839,7 +839,10 @@ function OfferCard({ activeKey }: { activeKey: string }) {
               : `$${pricing.basePrice} for ${pricing.size} cartoons`}
           </p>
 
-          <a className="ni-btn ni-btn--primary ni-offer-card__cta" href={offer.href}>
+          <a
+            className="ni-btn ni-btn--primary ni-offer-card__cta"
+            href={`/signin?plan=${offer.size}`}
+          >
             Get {offer.size}-Pack — ${total.toLocaleString()}{' '}
             <span aria-hidden="true">→</span>
           </a>
