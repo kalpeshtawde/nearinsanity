@@ -1661,6 +1661,72 @@ export const NI_CSS = `
 
 /* ---------------- Account + credits ---------------- */
 
+/* Account menu: name in the header, click reveals email + Sign out. */
+.ni-user-menu {
+  position: relative;
+}
+
+.ni-user-menu__button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: none;
+  border: 0;
+  padding: 9px 14px;
+  font-family: inherit;
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: var(--ni-ink);
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+
+.ni-user-menu__button:hover {
+  background: var(--ni-yellow);
+}
+
+.ni-user-menu__panel {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 8px);
+  z-index: 200;
+  min-width: 220px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px;
+  background: var(--ni-paper-light);
+  border: 2px solid var(--ni-ink);
+  border-radius: 12px;
+  box-shadow: var(--ni-shadow);
+}
+
+.ni-user-menu__email {
+  padding: 4px 8px;
+  font-size: 0.8rem;
+  color: var(--ni-ink-soft);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ni-user-menu__panel button {
+  text-align: left;
+  background: none;
+  border: 0;
+  border-radius: 8px;
+  padding: 10px 8px;
+  font-family: inherit;
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: var(--ni-ink);
+  cursor: pointer;
+}
+
+.ni-user-menu__panel button:hover {
+  background: var(--ni-paper-deep);
+}
+
 .ni-credits-chip {
   display: inline-block;
   background: var(--ni-yellow);

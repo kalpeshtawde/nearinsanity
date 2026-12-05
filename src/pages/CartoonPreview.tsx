@@ -136,9 +136,36 @@ function scrollToSection(id: string) {
   el.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' });
 }
 
+/** Friendly display name derived from the account email. */
+function displayName(email: string): string {
+  const local = email.split('@')[0] || email;
+  return local
+    .replace(/[._-]+/g, ' ')
+    .replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
 /** Shared sticky header: logo home link + page-flow nav + live-preview CTA. */
 function Header({ route }: { route: string }) {
   const { account, logout } = useAuth();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  // Close the account menu on outside click or Escape.
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onPointer = (e: PointerEvent) => {
+      if (!menuRef.current?.contains(e.target as Node)) setMenuOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMenuOpen(false);
+    };
+    document.addEventListener('pointerdown', onPointer);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('pointerdown', onPointer);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [menuOpen]);
   // Section links live on the homepage; from any other page, navigate home
   // first (with a ?scroll= target) and then glide to the section.
   const goToSection = (id: string) => {
@@ -179,9 +206,33 @@ function Header({ route }: { route: string }) {
               <span className="ni-credits-chip" title={account.email}>
                 {account.credits} credit{account.credits === 1 ? '' : 's'}
               </span>
-              <button type="button" onClick={() => void logout()}>
-                Sign out
-              </button>
+              <div className="ni-user-menu" ref={menuRef}>
+                <button
+                  type="button"
+                  className="ni-user-menu__button"
+                  aria-haspopup="menu"
+                  aria-expanded={menuOpen}
+                  onClick={() => setMenuOpen((open) => !open)}
+                >
+                  {displayName(account.email)}
+                  <span aria-hidden="true">▾</span>
+                </button>
+                {menuOpen && (
+                  <div className="ni-user-menu__panel" role="menu">
+                    <span className="ni-user-menu__email">{account.email}</span>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setMenuOpen(false);
+                        void logout();
+                      }}
+                    >
+                      Sign out
+                    </button>
+                  </div>
+                )}
+              </div>
             </>
           ) : (
             <a
