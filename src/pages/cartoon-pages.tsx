@@ -1018,6 +1018,55 @@ export function PricingPage() {
 }
 
 /* ------------------------------------------------------------------ */
+/* Contact page                                                        */
+/* ------------------------------------------------------------------ */
+
+const CONTACT = {
+  name: 'Bob Johnson',
+  phone: '760-576-9018',
+  phoneHref: 'tel:+17605769018',
+  email: 'beachside11@cox.net',
+};
+
+export function ContactPage() {
+  return (
+    <section className="ni-section ni-section--band ni-page-head">
+      <SectionHeading
+        kicker="Contact"
+        title="Say hello to Bob."
+        blurb="Questions about a cartoon, a pack, or putting your website on the artwork? Call or email — you'll reach Bob directly."
+      />
+      <article className="ni-contact-card">
+        <h3 className="ni-contact-card__name">{CONTACT.name}</h3>
+        <p className="ni-contact-card__role">Near Insanity Digital Cartoons</p>
+        <ul className="ni-contact-list">
+          <li>
+            <span className="ni-contact-list__label">Phone</span>
+            <a href={CONTACT.phoneHref}>{CONTACT.phone}</a>
+          </li>
+          <li>
+            <span className="ni-contact-list__label">Email</span>
+            <a href={`mailto:${CONTACT.email}`}>{CONTACT.email}</a>
+          </li>
+        </ul>
+        <div className="ni-contact-actions">
+          <a className="ni-btn ni-btn--primary" href={`mailto:${CONTACT.email}`}>
+            Email Bob <span aria-hidden="true">→</span>
+          </a>
+          <a className="ni-btn ni-btn--outline" href={CONTACT.phoneHref}>
+            Call Bob
+          </a>
+        </div>
+      </article>
+      <p className="ni-gallery-note">
+        Mention the pack size or the cartoon you have in mind, and Bob will
+        reply with next steps.
+      </p>
+    </section>
+  );
+}
+
+/* ------------------------------------------------------------------ */
 /* Sign in / subscribe                                                 */
 /* ------------------------------------------------------------------ */
 

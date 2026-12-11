@@ -16,6 +16,7 @@ gallery automatically. For local frontend dev, `VITE_API_BASE` in
 `.env.local` points at the local backend (same origin in production).
 - `/packs/10`, `/packs/20`, `/packs/30`, `/packs/50` — Pack offers
 - `/membership` — Membership offer
+- `/contact` — Contact details for Bob (phone + email)
 
 All five offers cross-reference each other via a vertical tier rail and an
 "Other offers" strip.

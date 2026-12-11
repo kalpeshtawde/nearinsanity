@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { NI_CSS } from './cartoon-styles';
 import {
   CheckoutPage,
+  ContactPage,
   GalleryPage,
   HomePage,
   OfferPage,
@@ -25,6 +26,7 @@ import { SelectionProvider } from './selection';
  *   /packs/30   — 30-cartoon pack
  *   /packs/50   — 50-cartoon pack
  *   /membership — membership offer
+ *   /contact    — contact details
  *
  * Deliberately self-contained: the demo renders outside the ISHA Systems
  * chrome (no header/footer/nav/theme) with its own layout, typography, colors,
@@ -201,6 +203,12 @@ function Header({ route }: { route: string }) {
           >
             Gallery
           </a>
+          <a
+            href="/contact"
+            aria-current={route === 'contact' ? 'page' : undefined}
+          >
+            Contact
+          </a>
           <button
             type="button"
             className="ni-nav-cta"
@@ -313,12 +321,13 @@ function StripeReturnBanner() {
   );
 }
 
-/** Route dispatch for the seven demo pages. */
+/** Route dispatch for the demo pages. */
 function renderPage(route: string) {
   if (route === 'gallery') return <GalleryPage />;
   if (route === 'checkout') return <CheckoutPage />;
   if (route === 'pricing') return <PricingPage />;
   if (route === 'signin') return <SigninPage />;
+  if (route === 'contact') return <ContactPage />;
   if (
     route === 'membership' ||
     route.startsWith('packs/')

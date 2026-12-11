@@ -1659,6 +1659,77 @@ export const NI_CSS = `
   }
 }
 
+/* ---------------- Contact ---------------- */
+
+.ni-contact-card {
+  max-width: 560px;
+  background: var(--ni-paper-light);
+  border: 2px solid var(--ni-ink);
+  border-radius: 6px;
+  box-shadow: var(--ni-shadow);
+  padding: 28px 24px 24px;
+}
+
+.ni-contact-card__name {
+  margin: 0;
+  font-family: var(--ni-font-display);
+  font-weight: 900;
+  font-size: clamp(1.6rem, 3vw, 2rem);
+  line-height: 1.1;
+}
+
+.ni-contact-card__role {
+  margin: 6px 0 20px;
+  font-size: 0.92rem;
+  font-weight: 600;
+  color: var(--ni-ink-soft);
+}
+
+.ni-contact-list {
+  list-style: none;
+  margin: 0 0 22px;
+  padding: 0;
+  border-top: 2px solid var(--ni-line);
+}
+
+.ni-contact-list li {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding: 14px 0;
+  border-bottom: 2px solid var(--ni-line);
+}
+
+.ni-contact-list__label {
+  font-size: 0.78rem;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ni-ink-soft);
+}
+
+.ni-contact-list a {
+  font-weight: 700;
+  color: var(--ni-ink);
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-decoration-color: var(--ni-yellow);
+  text-underline-offset: 3px;
+}
+
+.ni-contact-list a:hover {
+  color: var(--ni-red);
+  text-decoration-color: var(--ni-red);
+}
+
+.ni-contact-actions {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
 /* ---------------- Account + credits ---------------- */
 
 /* Account menu: name in the header, click reveals email + Sign out. */
