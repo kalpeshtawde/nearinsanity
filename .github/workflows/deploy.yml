@@ -30,35 +30,35 @@ jobs:
             nearinsanity_backend:latest \
             -o "$GITHUB_WORKSPACE/nearinsanity-images.tar"
 
-      - name: Upload images to server
-        uses: appleboy/scp-action@v0.1.7
-        with:
-          host: ${{ secrets.SSH_HOST }}
-          username: ${{ secrets.SSH_USER }}
-          key: ${{ secrets.SSH_PRIVATE_KEY }}
-          port: 22
-          source: "nearinsanity-images.tar"
-          target: "/tmp"
-          overwrite: true
-          timeout: "10m"
+      - name: Upload images and deploy
+        env:
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_USER: ${{ secrets.SSH_USER }}
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+        run: |
+          set -e
+          mkdir -p ~/.ssh
+          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
 
-      - name: Deploy on server
-        uses: appleboy/ssh-action@v1.0.3
-        with:
-          host: ${{ secrets.SSH_HOST }}
-          username: ${{ secrets.SSH_USER }}
-          key: ${{ secrets.SSH_PRIVATE_KEY }}
-          port: 22
-          script_stop: true
-          command_timeout: "10m"
-          script: |
-            set -e
-            cd /root/src/nearinsanity
-            git pull origin main
-            docker load -i /tmp/nearinsanity-images.tar
-            rm -f /tmp/nearinsanity-images.tar
-            docker-compose -f docker-compose.prod.yml up -d --no-build
-            sleep 6
-            docker-compose -f docker-compose.prod.yml exec -T backend python manage.py migrate
-            docker ps --format '{{.Names}} | {{.Status}}' | grep nearinsanity
-            curl -fsS -o /dev/null http://127.0.0.1:8087/
+          scp -o StrictHostKeyChecking=accept-new \
+            -i ~/.ssh/deploy_key \
+            "$GITHUB_WORKSPACE/nearinsanity-images.tar" \
+            "$SSH_USER@$SSH_HOST:/tmp/nearinsanity-images.tar"
+
+          ssh -o StrictHostKeyChecking=accept-new \
+            -i ~/.ssh/deploy_key \
+            "$SSH_USER@$SSH_HOST" 'bash -s' <<'REMOTE'
+          set -e
+          cd /root/src/nearinsanity
+          git pull origin main
+          docker load -i /tmp/nearinsanity-images.tar
+          rm -f /tmp/nearinsanity-images.tar
+          docker-compose -f docker-compose.prod.yml up -d --no-build
+          sleep 6
+          docker-compose -f docker-compose.prod.yml exec -T backend python manage.py migrate
+          docker ps --format '{{.Names}} | {{.Status}}' | grep nearinsanity
+          curl -fsS -o /dev/null http://127.0.0.1:8087/
+          REMOTE
+
+          rm -f ~/.ssh/deploy_key
