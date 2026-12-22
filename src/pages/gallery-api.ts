@@ -20,6 +20,7 @@ export interface GalleryImageDto {
   image_url: string | null;
   alt_text: string;
   is_published: boolean;
+  show_in_hero: boolean;
   created_at: string;
   updated_at: string;
 }
@@ -76,8 +77,26 @@ export async function fetchHomepageCartoons(): Promise<Cartoon[]> {
 }
 
 /**
- * The cartoon for the homepage hero: the newest published image flagged for
- * the hero, or null when none is flagged (the client keeps its default art).
+ * Cartoons flagged for the homepage hero, newest first (up to `limit`).
+ * Returns an empty list when nothing is flagged, so callers can fall back to
+ * their bundled artwork.
+ */
+export async function fetchHeroCartoons(limit = 3): Promise<Cartoon[]> {
+  const res = await fetch(`${API_BASE}/api/v1/gallery/hero/`, {
+    credentials: 'omit',
+    headers: { Accept: 'application/json' },
+  });
+  if (!res.ok) throw new Error(`hero gallery API responded ${res.status}`);
+  const data = (await res.json()) as GalleryImageDto[];
+  return data
+    .map(toCartoon)
+    .filter((c): c is Cartoon => c !== null)
+    .slice(0, limit);
+}
+
+/**
+ * The newest cartoon flagged for the homepage hero, or null when none is
+ * flagged (the client keeps its default art).
  */
 export async function fetchHeroCartoon(): Promise<Cartoon | null> {
   const res = await fetch(`${API_BASE}/api/v1/gallery/hero/`, {

@@ -1,9 +1,12 @@
 import { useEffect, useState } from 'react';
 import { CartoonPreview } from './pages/CartoonPreview';
+import { HomeV2 } from './pages/v2/HomeV2';
 
 /** Parse the current pathname into a storefront route key. */
 function parseRouteFromPath(): string {
   const path = window.location.pathname.replace(/\/+$/, '') || '/';
+  // The redesigned storefront is now the main site.
+  if (path === '/' || path === '/v2' || path === '/home-v2') return 'v2';
   if (path === '/gallery') return 'gallery';
   if (path === '/checkout') return 'checkout';
   if (path === '/pricing') return 'pricing';
@@ -11,7 +14,7 @@ function parseRouteFromPath(): string {
   if (path === '/contact') return 'contact';
   if (path.startsWith('/packs/')) return path.slice(1); // 'packs/10'
   if (path === '/membership') return 'membership';
-  return 'home';
+  return 'v2';
 }
 
 const TITLES: Record<string, string> = {
@@ -23,6 +26,7 @@ const TITLES: Record<string, string> = {
   contact: 'Contact — Near Insanity Digital Cartoons',
   packs: 'Cartoon Packs — Near Insanity Digital Cartoons',
   membership: 'Membership — Near Insanity Digital Cartoons',
+  v2: 'Near Insanity — Cartoons that get noticed.',
 };
 
 export default function App() {
@@ -42,5 +46,5 @@ export default function App() {
     document.documentElement.lang = 'en';
   }, [route]);
 
-  return <CartoonPreview route={route} />;
+  return route === 'v2' ? <HomeV2 /> : <CartoonPreview route={route} />;
 }
