@@ -42,7 +42,7 @@ const NAV = [
   { label: 'Cartoons', href: '/gallery' },
   { label: 'Categories', href: '/#categories' },
   { label: 'Business', href: '/#business' },
-  { label: 'Blog', href: '/#blog' },
+  { label: 'Blog', href: '/blog' },
   { label: 'Contact', href: '/contact' },
 ];
 
@@ -335,7 +335,7 @@ const FOOTER_COLS = [
       { label: 'All cartoons', href: '/gallery' },
       { label: 'Categories', href: '/#categories' },
       { label: 'Caption contest', href: '/#contest' },
-      { label: 'Blog', href: '/#blog' },
+      { label: 'Blog', href: '/blog' },
     ],
   },
   {

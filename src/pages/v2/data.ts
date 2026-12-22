@@ -96,56 +96,74 @@ export const V2_CARTOONS: V2Cartoon[] = [
     minds: 88,
   },
   {
-    id: 'standup',
-    title: 'The 9 A.M. Stand-Up',
-    tag: 'Workplace',
+    id: 'cake-interviews',
+    title: 'Cake Interviews',
+    tag: 'Workplace Humor',
     tab: 'Workplace',
-    punchline: '“Let’s circle back to the thing we already decided.”',
+    punchline: '',
     accent: 'lime',
-    date: 'Coming Friday',
+    date: 'From the catalog',
+    src: 'https://nearinsanity.com/media/art/gallery/2026/12/Cartoon_11.png',
+    alt: 'Bob Johnson cartoon, Cake Interviews: a job interview conducted over a decorated cake.',
     laughs: 0,
     hearts: 0,
     minds: 0,
-    pending: true,
   },
   {
-    id: 'nothing-happened',
-    title: 'Breaking: Nothing Happened',
+    id: 'tomorrows-corrections',
+    title: "Tomorrow's Corrections",
     tag: 'Political Satire',
     tab: 'Politics',
-    punchline: '“Sources confirm the news is mostly just a font choice.”',
-    accent: 'pink',
-    date: 'Coming Friday',
+    punchline: '',
+    accent: 'magenta',
+    date: 'From the catalog',
+    src: 'https://nearinsanity.com/media/art/gallery/2026/12/Cartoon_40.png',
+    alt: "Bob Johnson cartoon, Tomorrow's Corrections: a newsstand announcing tomorrow's corrections today.",
     laughs: 0,
     hearts: 0,
     minds: 0,
-    pending: true,
   },
   {
-    id: 'group-project',
-    title: 'Group Project, Solo Edition',
-    tag: 'School Humor',
+    id: 'pokemon-go-fridge',
+    title: 'Pokemon Go Fridge',
+    tag: 'Absurd Humor',
     tab: 'Everyday',
-    punchline: '“We split it evenly: I did everything, they did the vibes.”',
-    accent: 'cyan',
-    date: 'Coming Friday',
+    punchline: '',
+    accent: 'violet',
+    date: 'From the catalog',
+    src: 'https://nearinsanity.com/media/art/gallery/2026/12/Cartoon_39.png',
+    alt: 'Bob Johnson cartoon, Pokemon Go Fridge: a man catches creatures inside his own refrigerator.',
     laughs: 0,
     hearts: 0,
     minds: 0,
-    pending: true,
   },
   {
-    id: 'reply-all',
-    title: 'Reply All: The Apocalypse',
+    id: 'pickup-denied',
+    title: 'Pickup Denied',
+    tag: 'Everyday Life',
+    tab: 'Everyday',
+    punchline: '',
+    accent: 'pink',
+    date: 'From the catalog',
+    src: 'https://nearinsanity.com/media/art/gallery/2026/12/Cartoon_36.png',
+    alt: 'Bob Johnson cartoon, Pickup Denied: a driver is denied a pickup in traffic.',
+    laughs: 0,
+    hearts: 0,
+    minds: 0,
+  },
+  {
+    id: 'fifa-fees',
+    title: 'FIFA Fees',
     tag: 'Business Humor',
     tab: 'Workplace',
-    punchline: '“One email. Forty replies. Zero information.”',
+    punchline: '',
     accent: 'mint',
-    date: 'Coming Friday',
+    date: 'From the catalog',
+    src: 'https://nearinsanity.com/media/art/gallery/2026/12/Cartoon_34.png',
+    alt: 'Bob Johnson cartoon, FIFA Fees: football officials adding another fee to the pile.',
     laughs: 0,
     hearts: 0,
     minds: 0,
-    pending: true,
   },
 ];
 
@@ -164,6 +182,7 @@ export interface Category {
   filter: GalleryTab;
   accent: Accent;
   icon: 'briefcase' | 'ballot' | 'tornado' | 'cap' | 'megaphone' | 'coffee';
+  image: string;
 }
 
 export const CATEGORIES: Category[] = [
@@ -174,6 +193,8 @@ export const CATEGORIES: Category[] = [
     filter: 'Workplace',
     accent: 'lime',
     icon: 'briefcase',
+    image:
+      'https://nearinsanity.com/media/art/gallery/2026/12/Cartoon_11.png',
   },
   {
     name: 'Political Satire',
@@ -182,6 +203,8 @@ export const CATEGORIES: Category[] = [
     filter: 'Politics',
     accent: 'magenta',
     icon: 'ballot',
+    image:
+      'https://nearinsanity.com/media/art/gallery/2026/12/Cartoon_40.png',
   },
   {
     name: 'Absurd Humor',
@@ -190,6 +213,8 @@ export const CATEGORIES: Category[] = [
     filter: 'All',
     accent: 'violet',
     icon: 'tornado',
+    image:
+      'https://nearinsanity.com/media/art/gallery/2026/12/Cartoon_39.png',
   },
   {
     name: 'School Humor',
@@ -198,6 +223,7 @@ export const CATEGORIES: Category[] = [
     filter: 'Everyday',
     accent: 'cyan',
     icon: 'cap',
+    image: '/art/cartoon-too-much-to-dream.webp',
   },
   {
     name: 'Business Humor',
@@ -206,6 +232,8 @@ export const CATEGORIES: Category[] = [
     filter: 'Workplace',
     accent: 'mint',
     icon: 'megaphone',
+    image:
+      'https://nearinsanity.com/media/art/gallery/2026/12/Cartoon_34.png',
   },
   {
     name: 'Everyday Life',
@@ -214,6 +242,8 @@ export const CATEGORIES: Category[] = [
     filter: 'Everyday',
     accent: 'pink',
     icon: 'coffee',
+    image:
+      'https://nearinsanity.com/media/art/gallery/2026/12/Cartoon_36.png',
   },
 ];
 
@@ -254,45 +284,6 @@ export const CAMPAIGNS: Campaign[] = [
     title: 'Monthly Collection',
     blurb: 'A themed bundle, hand-picked by Bob and sold as one pack.',
     accent: 'mint',
-  },
-];
-
-export interface BlogPost {
-  title: string;
-  category: string;
-  read: string;
-  blurb: string;
-  accent: Accent;
-  art: 'dots' | 'rays' | 'waves';
-}
-
-export const BLOG_POSTS: BlogPost[] = [
-  {
-    title: 'Why Humor Makes Marketing More Effective',
-    category: 'Strategy',
-    read: '6 min read',
-    blurb:
-      'Funny gets remembered. Here’s what the research says about laughter, recall, and buying decisions.',
-    accent: 'lime',
-    art: 'dots',
-  },
-  {
-    title: 'How Cartoons Help Businesses Stand Out',
-    category: 'Branding',
-    read: '5 min read',
-    blurb:
-      'A visual joke cuts through a feed of stock photos. A practical guide to building a cartoon voice.',
-    accent: 'magenta',
-    art: 'rays',
-  },
-  {
-    title: 'The Power of Absurd Humor',
-    category: 'Culture',
-    read: '4 min read',
-    blurb:
-      'Why flying toasters and polka-dot elephants stick in the brain longer than another clever headline.',
-    accent: 'violet',
-    art: 'waves',
   },
 ];
 

@@ -19,8 +19,8 @@ import {
   useReducedMotion,
   useScrollProgress,
 } from './ui';
+import { BLOG_POSTS } from './blog-data';
 import {
-  BLOG_POSTS,
   CAMPAIGNS,
   CATEGORIES,
   FAQS,
@@ -51,6 +51,7 @@ const REACTIONS: { key: ReactionKey; icon: IconName; label: string }[] = [
 ];
 
 const HERO_FALLBACK = [V2_CARTOONS[1], V2_CARTOONS[0], V2_CARTOONS[3]];
+const COD_CARTOONS = V2_CARTOONS.slice(0, 4);
 
 function heroFromApi(cartoon: Cartoon): V2Cartoon {
   return {
@@ -365,7 +366,12 @@ function Categories({
                   <span className="ni2-cat__count">{cat.count} cartoons</span>
                   <Icon name="arrowUpRight" size={20} className="ni2-cat__arrow" />
                 </span>
-                <Icon name={cat.icon} size={44} className="ni2-cat__icon" />
+                <span className="ni2-cat__art">
+                  <img src={cat.image} alt="" loading="lazy" />
+                  <span className="ni2-cat__iconbadge">
+                    <Icon name={cat.icon} size={18} />
+                  </span>
+                </span>
                 <span className="ni2-cat__name">{cat.name}</span>
                 <span className="ni2-cat__blurb">{cat.blurb}</span>
                 <span className="ni2-cat__go">
@@ -513,9 +519,8 @@ function Gallery({
 
         <p className="ni2-gallery__note">
           <Icon name="sparkle" size={16} />
-          Panels marked “art drop soon” are in Bob’s sketchbook. The full
-          catalog lives in the{' '}
-          <a href="/gallery">original gallery</a>.
+          Every panel here is from Bob’s published catalog. See all 33
+          cartoons in the <a href="/gallery">full gallery</a>.
         </p>
       </div>
     </section>
@@ -559,33 +564,15 @@ function CaptionContest() {
         <Reveal className="ni2-contest__art">
           <div className="ni2-comic">
             <span className="ni2-comic__label">Captionless panel #014</span>
-            <span className="ni2-comic__burst" aria-hidden="true">
-              ?
-            </span>
-            <svg
-              className="ni2-comic__doodle"
-              viewBox="0 0 240 140"
-              aria-hidden="true"
-            >
-              <path
-                d="M14 110 C 46 84, 60 118, 88 96 S 138 66, 164 92 S 208 118, 228 88"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="3"
-                strokeLinecap="round"
-                strokeDasharray="2 8"
+            <span className="ni2-comic__art">
+              <img
+                src={V2_CARTOONS[0].src}
+                alt={V2_CARTOONS[0].alt ?? 'Captionless cartoon panel'}
+                loading="lazy"
               />
-              <circle cx="196" cy="38" r="9" fill="none" stroke="currentColor" strokeWidth="3" />
-              <path
-                d="M44 38 q 8 -14 18 -2 q 12 -12 18 4"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="3"
-                strokeLinecap="round"
-              />
-            </svg>
-            <span className="ni2-comic__caption" aria-hidden="true">
-              your words here
+              <span className="ni2-comic__bubble" aria-hidden="true">
+                ?
+              </span>
             </span>
             <span className="ni2-comic__hint">
               Bob draws it. You write the punchline.
@@ -1201,24 +1188,24 @@ function Blog() {
                 The serious case for <em>silly.</em>
               </>
             }
-            blurb="Short reads on humor, marketing, and why absurdity sticks. New posts are on the way."
+            blurb="Short reads on humor, marketing, and why absurdity sticks. A new post every Friday."
           />
-          <a className="ni2-link-arrow ni2-blog__all" href="#newsletter">
-            Get posts by email
+          <a className="ni2-link-arrow ni2-blog__all" href="/blog">
+            All posts
             <Icon name="arrowRight" size={17} />
           </a>
         </div>
 
         <div className="ni2-blog__grid">
           {BLOG_POSTS.map((post, i) => (
-            <Reveal key={post.title} delay={i * 70}>
-              <article className="ni2-post">
+            <Reveal key={post.slug} delay={i * 70}>
+              <a className="ni2-post" href={`/blog/${post.slug}`}>
                 <div
                   className={`ni2-post__cover ni2-post__cover--${post.art} ni2-accent--${post.accent}`}
                 >
                   <span className="ni2-post__num">0{i + 1}</span>
                   <Icon name="sparkle" size={30} className="ni2-post__icon" />
-                  <span className="ni2-post__soon">Publishing next</span>
+                  <span className="ni2-post__badge">{post.date}</span>
                 </div>
                 <div className="ni2-post__body">
                   <span className="ni2-post__meta">
@@ -1228,8 +1215,12 @@ function Blog() {
                   </span>
                   <h3>{post.title}</h3>
                   <p>{post.blurb}</p>
+                  <span className="ni2-post__cta">
+                    Read the post
+                    <Icon name="arrowRight" size={16} />
+                  </span>
                 </div>
-              </article>
+              </a>
             </Reveal>
           ))}
         </div>
@@ -1550,9 +1541,9 @@ export function HomeV2() {
 
   const randomCartoon = () => {
     let next = codIndex;
-    if (V2_CARTOONS.length > 1) {
+    if (COD_CARTOONS.length > 1) {
       while (next === codIndex) {
-        next = Math.floor(Math.random() * V2_CARTOONS.length);
+        next = Math.floor(Math.random() * COD_CARTOONS.length);
       }
     }
     setCodIndex(next);
@@ -1601,7 +1592,7 @@ export function HomeV2() {
     scrollToId('cartoons');
   };
 
-  const cartoonOfDay = V2_CARTOONS[codIndex % V2_CARTOONS.length];
+  const cartoonOfDay = COD_CARTOONS[codIndex % COD_CARTOONS.length];
   const codReactions = reactions[cartoonOfDay.id];
 
   return (
