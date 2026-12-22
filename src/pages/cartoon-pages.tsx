@@ -1067,8 +1067,185 @@ export function ContactPage() {
 }
 
 /* ------------------------------------------------------------------ */
-/* Sign in / subscribe                                                 */
+/* Sign in / account                                                   */
 /* ------------------------------------------------------------------ */
+
+interface AuthArt {
+  src: string;
+  alt: string;
+}
+
+/** Bundled panels shown until the gallery API answers (or if it is down). */
+const AUTH_ART_FALLBACK: AuthArt[] = [
+  {
+    src: `${ART_BASE}/cartoon-too-much-to-dream.webp`,
+    alt: CARTOONS[0].alt,
+  },
+  {
+    src: `${ART_BASE}/cartoon-rock-1.webp`,
+    alt: CARTOONS[1].alt,
+  },
+  {
+    src: `${ART_BASE}/cartoon-rock-2.webp`,
+    alt: CARTOONS[2].alt,
+  },
+];
+
+const AUTH_PROOF = [
+  { value: '50+', label: 'cartoons in the catalog' },
+  { value: '$1', label: 'per cartoon in packs' },
+  { value: 'Fri', label: 'new panel every week' },
+  { value: '100%', label: 'commercial license' },
+];
+
+const AUTH_USECASES = [
+  'Social posts',
+  'Email newsletters',
+  'Website & blog art',
+  'Paid ads',
+  'Sales decks',
+  'Print & merch',
+];
+
+const AUTH_BENEFITS = [
+  {
+    title: 'Credits, not commitments',
+    body: 'Buy a pack once, then spend credits one cartoon at a time — engraved or plain. Credits are dollars, so the math stays visible.',
+  },
+  {
+    title: 'Full-res, watermark-free',
+    body: 'Every download is sized for screens and print, delivered as soon as your order is confirmed.',
+  },
+  {
+    title: 'Your URL on the artwork',
+    body: 'Engrave your website on the plaque and every share, repost, and printout carries your address.',
+  },
+  {
+    title: 'A new panel every Friday',
+    body: 'The gallery updates first, then the weekly email goes out. Sign in to grab the latest before your competitors do.',
+  },
+];
+
+const AUTH_QUICK_LINKS = [
+  {
+    href: '/gallery',
+    title: 'Browse the gallery',
+    body: 'Every published panel, ready to checkout.',
+  },
+  {
+    href: '/checkout',
+    title: 'Finish a checkout',
+    body: 'Spend credits on the cartoons you picked.',
+  },
+  {
+    href: '/pricing',
+    title: 'Compare packs',
+    body: '10, 20, 30, and 50-cartoon packs.',
+  },
+  {
+    href: '/contact',
+    title: 'Talk to Bob',
+    body: 'Custom panels and licensing questions.',
+  },
+];
+
+/** Fanned artwork with the engraved plaque — the product, at a glance. */
+function AuthArtCollage({ art }: { art: AuthArt[] }) {
+  return (
+    <div className="ni-auth-collage" aria-hidden="true">
+      {art.slice(0, 3).map((item, i) => (
+        <figure
+          key={`${item.src}-${i}`}
+          className={`ni-auth-collage__frame ni-auth-collage__frame--${i + 1}`}
+        >
+          <img src={item.src} alt="" loading="lazy" />
+        </figure>
+      ))}
+      <span className="ni-auth-collage__plaque">yourbusiness.com</span>
+      <span className="ni-auth-collage__stamp">Licensed for business</span>
+    </div>
+  );
+}
+
+/** Business-facing left column, shared by every auth state. */
+function AuthStory({ art }: { art: AuthArt[] }) {
+  return (
+    <div className="ni-auth-story">
+      <span className="ni-kicker">Member access</span>
+      <h1 className="ni-auth-story__title">
+        Your next campaign is already <em>drawn.</em>
+      </h1>
+      <p className="ni-auth-story__lead">
+        Sign in to turn credits into full-resolution cartoons — then put your
+        website right on the artwork so every share works like an ad.
+      </p>
+
+      <AuthArtCollage art={art} />
+
+      <ul className="ni-auth-proof">
+        {AUTH_PROOF.map((stat) => (
+          <li key={stat.label}>
+            <strong>{stat.value}</strong>
+            <span>{stat.label}</span>
+          </li>
+        ))}
+      </ul>
+
+      <div
+        className="ni-auth-chips"
+        aria-label="Where businesses use the cartoons"
+      >
+        {AUTH_USECASES.map((useCase) => (
+          <span key={useCase} className="ni-auth-chip">
+            {useCase}
+          </span>
+        ))}
+      </div>
+
+      <p className="ni-auth-note">
+        “A cartoon is the cheapest pattern interrupt you can buy. One panel
+        works in an email, an ad, a deck, and a storefront window — and your URL
+        rides along on every share.”
+        <span className="ni-auth-note__sign">Bob Johnson, cartoonist</span>
+      </p>
+    </div>
+  );
+}
+
+/** Pack breakdown shown beside the form when ?plan= is present. */
+function AuthPlanSummary({ plan }: { plan: number }) {
+  const pricing = PACK_PRICING[plan];
+  return (
+    <aside className="ni-auth-plan" aria-label={`${plan}-cartoon pack summary`}>
+      <div className="ni-auth-plan__head">
+        <h3>{plan}-cartoon pack</h3>
+        <span className="ni-funnel-badge">{pricing.vanityDomain}</span>
+      </div>
+      <ul className="ni-auth-plan__list">
+        <li>
+          <span>{plan} full-resolution cartoons</span>
+          <strong>${pricing.basePrice.toLocaleString()}</strong>
+        </li>
+        <li>
+          <span>URL engraving — ${pricing.engravingPerCartoon}/cartoon</span>
+          <strong>${pricing.engravingFee.toLocaleString()}</strong>
+        </li>
+        <li>
+          <span>Commercial license</span>
+          <strong>Included</strong>
+        </li>
+      </ul>
+      <div className="ni-auth-plan__total">
+        <span>Credits added</span>
+        <strong>${pricing.totalWithEngraving.toLocaleString()}</strong>
+      </div>
+      <p className="ni-auth-plan__note">
+        Credits are dollars. Spend them on any cartoons in the gallery,
+        engraved or plain.
+      </p>
+    </aside>
+  );
+}
 
 export function SigninPage() {
   const {
@@ -1076,20 +1253,52 @@ export function SigninPage() {
     login,
     register,
     subscribe,
+    logout,
     stripeEnabled,
     startStripeCheckout,
   } = useAuth();
   const [mode, setMode] = useState<'login' | 'register'>('login');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [subscribedCredits, setSubscribedCredits] = useState<number | null>(null);
+  const [art, setArt] = useState<AuthArt[]>(AUTH_ART_FALLBACK);
 
   const params = new URLSearchParams(window.location.search);
   const planParam = Number(params.get('plan') ?? '');
   const plan = PACKS.some((p) => p.size === planParam) ? planParam : null;
   const next = params.get('next') || '/checkout';
+
+  // Show the live catalog when it is reachable; the bundled panels fill in.
+  useEffect(() => {
+    let alive = true;
+    fetchHomepageCartoons()
+      .then((items) => {
+        if (!alive) return;
+        const fromApi = items
+          .filter((item) => item.imageUrl)
+          .map((item) => ({
+            src: item.imageUrl as string,
+            alt: item.alt,
+          }));
+        if (fromApi.length === 0) return;
+        const seen = new Set(fromApi.map((item) => item.src));
+        setArt(
+          [
+            ...fromApi,
+            ...AUTH_ART_FALLBACK.filter((item) => !seen.has(item.src)),
+          ].slice(0, 3),
+        );
+      })
+      .catch(() => {
+        /* Gallery API unavailable — keep the bundled artwork. */
+      });
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -1137,19 +1346,41 @@ export function SigninPage() {
   // Signed in and just bought a plan.
   if (subscribedCredits !== null) {
     return (
-      <section className="ni-section ni-section--band ni-page-head">
-        <SectionHeading
-          kicker="Subscription"
-          title="You're all set."
-          blurb={`Your ${plan}-cartoon plan is active. You now have ${subscribedCredits} credits on ${account?.email}.`}
-        />
-        <div className="ni-auth-actions">
-          <a className="ni-btn ni-btn--primary" href={next}>
-            Continue to checkout <span aria-hidden="true">→</span>
-          </a>
-          <a className="ni-btn" href="/gallery">
-            Browse the gallery
-          </a>
+      <section className="ni-section ni-section--band ni-auth-page">
+        <div className="ni-auth-shell">
+          <AuthStory art={art} />
+          <div className="ni-auth-panel">
+            <div className="ni-auth-receipt">
+              <span className="ni-auth-receipt__check" aria-hidden="true">
+                ✓
+              </span>
+              <h2>You&rsquo;re in.</h2>
+              <p>
+                {plan ? `The ${plan}-cartoon pack is active. ` : ''}
+                Your credits are ready to spend in the gallery.
+              </p>
+              <dl>
+                <dt>Account</dt>
+                <dd>{account?.email ?? '—'}</dd>
+                <dt>Credits added</dt>
+                <dd>${subscribedCredits.toLocaleString()}</dd>
+                <dt>License</dt>
+                <dd>Commercial</dd>
+                <dt>Engraving</dt>
+                <dd>
+                  {plan
+                    ? `$${PACK_PRICING[plan].engravingPerCartoon}/cartoon`
+                    : 'By pack tier'}
+                </dd>
+              </dl>
+              <a className="ni-btn ni-btn--primary ni-auth-submit" href={next}>
+                Continue to checkout <span aria-hidden="true">→</span>
+              </a>
+              <a className="ni-btn ni-btn--outline ni-auth-submit" href="/gallery">
+                Browse the gallery
+              </a>
+            </div>
+          </div>
         </div>
       </section>
     );
@@ -1157,122 +1388,317 @@ export function SigninPage() {
 
   // Already signed in (e.g. arrived from a plan CTA).
   if (account) {
+    const engravingRate =
+      PACK_PRICING[account.tier]?.engravingPerCartoon ?? account.tier;
     return (
-      <section className="ni-section ni-section--band ni-page-head">
-        <SectionHeading
-          kicker="Account"
-          title="You're signed in."
-          blurb={`${account.email} — ${account.credits} credit${account.credits === 1 ? '' : 's'} available.`}
-        />
-        {plan ? (
-          <div className="ni-auth-card">
-            <h3>Subscribe to the {plan}-Cartoon Pack</h3>
-            <p>
-              {stripeEnabled
-                ? `Pay $${PACK_PRICING[plan].totalWithEngraving.toLocaleString()} with Stripe to add ${PACK_PRICING[plan].credits.toLocaleString()} credits to your account.`
-                : `Add ${PACK_PRICING[plan].credits.toLocaleString()} credits to your account for $${PACK_PRICING[plan].totalWithEngraving.toLocaleString()} (payment simulated).`}
-            </p>
-            {error && <p className="ni-auth-error">{error}</p>}
-            <button
-              type="button"
-              className="ni-btn ni-btn--primary"
-              onClick={subscribeNow}
-              disabled={busy}
-            >
-              {busy
-                ? 'Redirecting…'
-                : stripeEnabled
-                  ? `Pay with Stripe — $${PACK_PRICING[plan].totalWithEngraving.toLocaleString()}`
-                  : `Subscribe — +${PACK_PRICING[plan].credits.toLocaleString()} credits`}
-            </button>
+      <section className="ni-section ni-section--band ni-auth-page">
+        <div className="ni-auth-shell">
+          <AuthStory art={art} />
+          <div className="ni-auth-panel">
+            <div className="ni-auth-account">
+              <div className="ni-auth-account__head">
+                <div>
+                  <span className="ni-kicker">Signed in</span>
+                  <h2>Welcome back.</h2>
+                  <p>{account.email}</p>
+                </div>
+                <button
+                  type="button"
+                  className="ni-auth-account__signout"
+                  onClick={() => void logout()}
+                >
+                  Sign out
+                </button>
+              </div>
+
+              <div className="ni-auth-balance">
+                <span>Credit balance</span>
+                <strong>{account.credits}</strong>
+                <em>1 credit = $1 of cartoon</em>
+              </div>
+
+              <ul className="ni-auth-account__meta">
+                <li>
+                  <span>Plan tier</span>
+                  <strong>{account.tier}-cartoon</strong>
+                </li>
+                <li>
+                  <span>URL engraving</span>
+                  <strong>${engravingRate}/cartoon</strong>
+                </li>
+                <li>
+                  <span>License</span>
+                  <strong>Commercial</strong>
+                </li>
+              </ul>
+
+              {plan && (
+                <div className="ni-auth-offer">
+                  <h3>Add the {plan}-cartoon pack</h3>
+                  <p>
+                    {stripeEnabled
+                      ? `Pay $${PACK_PRICING[plan].totalWithEngraving.toLocaleString()} with Stripe to add ${PACK_PRICING[plan].credits.toLocaleString()} credits to your account.`
+                      : `Add ${PACK_PRICING[plan].credits.toLocaleString()} credits for $${PACK_PRICING[plan].totalWithEngraving.toLocaleString()} (payment simulated in this preview).`}
+                  </p>
+                  {error && <p className="ni-auth-error">{error}</p>}
+                  <button
+                    type="button"
+                    className="ni-btn ni-btn--primary ni-auth-submit"
+                    onClick={subscribeNow}
+                    disabled={busy}
+                  >
+                    {busy
+                      ? 'Redirecting…'
+                      : stripeEnabled
+                        ? `Pay with Stripe — $${PACK_PRICING[plan].totalWithEngraving.toLocaleString()}`
+                        : `Subscribe — +${PACK_PRICING[plan].credits.toLocaleString()} credits`}
+                  </button>
+                </div>
+              )}
+
+              <div className="ni-auth-quick">
+                {AUTH_QUICK_LINKS.map((link) => (
+                  <a key={link.href} href={link.href}>
+                    <strong>{link.title}</strong>
+                    <span>{link.body}</span>
+                  </a>
+                ))}
+              </div>
+            </div>
           </div>
-        ) : (
-          <div className="ni-auth-actions">
-            <a className="ni-btn ni-btn--primary" href="/checkout">
-              Go to checkout <span aria-hidden="true">→</span>
-            </a>
-            <a className="ni-btn" href="/pricing">
-              View plans
-            </a>
-          </div>
-        )}
+        </div>
       </section>
     );
   }
 
   return (
-    <section className="ni-section ni-section--band ni-page-head">
-      <SectionHeading
-        kicker={plan ? 'Subscribe' : 'Account'}
-        title={plan ? `Get the ${plan}-Cartoon Pack.` : 'Sign in.'}
-        blurb={
-          plan
-            ? `Create an account or sign in to receive ${PACK_PRICING[plan].credits.toLocaleString()} credits for $${PACK_PRICING[plan].totalWithEngraving.toLocaleString()}${stripeEnabled ? '.' : ' (payment simulated).'}`
-            : 'Sign in to use your credits and check out cartoons.'
-        }
-      />
-      <div className="ni-auth-card">
-        <div className="ni-mode-toggle" role="radiogroup" aria-label="Account mode">
-          <button
-            type="button"
-            role="radio"
-            aria-checked={mode === 'login'}
-            className={mode === 'login' ? 'is-selected' : ''}
-            onClick={() => setMode('login')}
-          >
-            Sign in
-          </button>
-          <button
-            type="button"
-            role="radio"
-            aria-checked={mode === 'register'}
-            className={mode === 'register' ? 'is-selected' : ''}
-            onClick={() => setMode('register')}
-          >
-            Create account
-          </button>
+    <>
+      <section className="ni-section ni-section--band ni-auth-page">
+        <div className="ni-auth-shell">
+          <AuthStory art={art} />
+
+          <div className="ni-auth-panel">
+            <div className="ni-auth-card ni-auth-card--wide">
+              <div className="ni-auth-card__head">
+                <h2 className="ni-auth-card__title">
+                  {plan
+                    ? `Get the ${plan}-cartoon pack`
+                    : mode === 'register'
+                      ? 'Create your account'
+                      : 'Welcome back'}
+                </h2>
+                <p>
+                  {plan
+                    ? `Sign in or create an account to add ${PACK_PRICING[plan].credits.toLocaleString()} credits${stripeEnabled ? ' through secure Stripe checkout' : ' (payment simulated in this preview)'}.`
+                    : 'Your credits, downloads, and engraved orders live here.'}
+                </p>
+              </div>
+
+              <div
+                className="ni-mode-toggle"
+                role="radiogroup"
+                aria-label="Account mode"
+              >
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={mode === 'login'}
+                  className={mode === 'login' ? 'is-selected' : ''}
+                  onClick={() => setMode('login')}
+                >
+                  Sign in
+                </button>
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={mode === 'register'}
+                  className={mode === 'register' ? 'is-selected' : ''}
+                  onClick={() => setMode('register')}
+                >
+                  Create account
+                </button>
+              </div>
+
+              <form className="ni-auth-form" onSubmit={submit}>
+                <div className="ni-auth-field">
+                  <label htmlFor="ni-auth-email">Email</label>
+                  <input
+                    id="ni-auth-email"
+                    type="email"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    autoComplete="email"
+                    required
+                  />
+                </div>
+                <div className="ni-auth-field">
+                  <label htmlFor="ni-auth-password">Password</label>
+                  <span className="ni-auth-pw">
+                    <input
+                      id="ni-auth-password"
+                      type={showPassword ? 'text' : 'password'}
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      autoComplete={
+                        mode === 'register' ? 'new-password' : 'current-password'
+                      }
+                      minLength={8}
+                      required
+                    />
+                    <button
+                      type="button"
+                      className="ni-auth-pw__toggle"
+                      onClick={() => setShowPassword((v) => !v)}
+                      aria-pressed={showPassword}
+                      aria-label={showPassword ? 'Hide password' : 'Show password'}
+                    >
+                      {showPassword ? 'Hide' : 'Show'}
+                    </button>
+                  </span>
+                </div>
+                {mode === 'login' ? (
+                  <p className="ni-auth-hint">
+                    Forgot your password?{' '}
+                    <a href={`mailto:${CONTACT.email}?subject=Password%20reset`}>
+                      Email Bob
+                    </a>{' '}
+                    and he&rsquo;ll reset it for you.
+                  </p>
+                ) : (
+                  <p className="ni-auth-hint">
+                    Use at least 8 characters. You start with 0 credits — buy a
+                    pack after signing up, or ask Bob for a custom quote.
+                  </p>
+                )}
+                {error && <p className="ni-auth-error">{error}</p>}
+                <button
+                  type="submit"
+                  className="ni-btn ni-btn--primary ni-auth-submit"
+                  disabled={busy}
+                >
+                  {busy
+                    ? 'Working…'
+                    : mode === 'register'
+                      ? plan
+                        ? stripeEnabled
+                          ? `Create account & pay with Stripe — $${PACK_PRICING[plan].totalWithEngraving.toLocaleString()}`
+                          : `Create account & subscribe — $${PACK_PRICING[plan].totalWithEngraving.toLocaleString()}`
+                        : 'Create account'
+                      : plan
+                        ? stripeEnabled
+                          ? 'Sign in & pay with Stripe'
+                          : 'Sign in & subscribe'
+                        : 'Sign in'}
+                </button>
+              </form>
+
+              <ul className="ni-auth-trust">
+                <li>
+                  {stripeEnabled
+                    ? 'Secure Stripe checkout'
+                    : 'Simulated payment in this preview'}
+                </li>
+                <li>Commercial license included</li>
+                <li>Full-res, watermark-free files</li>
+                <li>New panel every Friday</li>
+              </ul>
+
+              <p className="ni-auth-fineprint">
+                Questions about a pack, a license, or a custom panel? Email{' '}
+                <a href={`mailto:${CONTACT.email}`}>{CONTACT.email}</a> or call{' '}
+                <a href={CONTACT.phoneHref}>{CONTACT.phone}</a>.
+              </p>
+            </div>
+
+            {plan && <AuthPlanSummary plan={plan} />}
+          </div>
         </div>
-        <form className="ni-auth-form" onSubmit={submit}>
-          <label>
-            Email
-            <input
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              autoComplete="email"
-              required
-            />
-          </label>
-          <label>
-            Password
-            <input
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              autoComplete={mode === 'register' ? 'new-password' : 'current-password'}
-              minLength={8}
-              required
-            />
-          </label>
-          {error && <p className="ni-auth-error">{error}</p>}
-          <button type="submit" className="ni-btn ni-btn--primary" disabled={busy}>
-            {busy
-              ? 'Working…'
-              : mode === 'register'
-                ? plan
-                  ? stripeEnabled
-                    ? `Create account & pay with Stripe — $${PACK_PRICING[plan].totalWithEngraving.toLocaleString()}`
-                    : `Create account & subscribe — $${PACK_PRICING[plan].totalWithEngraving.toLocaleString()}`
-                  : 'Create account'
-                : plan
-                  ? stripeEnabled
-                    ? 'Sign in & pay with Stripe'
-                    : 'Sign in & subscribe'
-                  : 'Sign in'}
-          </button>
-        </form>
-      </div>
-    </section>
+      </section>
+
+      <section className="ni-section ni-auth-benefits">
+        <SectionHeading
+          kicker="What an account unlocks"
+          title="Built for the way businesses buy cartoons."
+          blurb="No subscriptions to forget, no watermarks, no negotiating usage rights. Buy credits, pick panels, and post."
+        />
+        <div className="ni-auth-benefits__grid">
+          {AUTH_BENEFITS.map((benefit, i) => (
+            <article key={benefit.title} className="ni-auth-benefit">
+              <span className="ni-auth-benefit__num">
+                {String(i + 1).padStart(2, '0')}
+              </span>
+              <h3>{benefit.title}</h3>
+              <p>{benefit.body}</p>
+            </article>
+          ))}
+        </div>
+      </section>
+
+      <section className="ni-section ni-auth-biz">
+        <SectionHeading
+          kicker="For business owners"
+          title="A cartoon budget that behaves like an ad budget."
+          blurb="Every panel is a reusable asset: one cartoon can carry a week of social posts, an email, a landing page, and a printed handout — with your URL printed right on it."
+        />
+        <div className="ni-auth-biz__grid">
+          <article className="ni-auth-biz__card">
+            <h3>Stop the scroll</h3>
+            <p>
+              Stock photos and polished ads get filtered out. An absurd
+              single-panel cartoon is a pattern interrupt people choose to
+              share.
+            </p>
+          </article>
+          <article className="ni-auth-biz__card">
+            <h3>Every share is a billboard</h3>
+            <p>
+              Engrave your website on the plaque and the cartoon keeps
+              advertising for you long after the post is published.
+            </p>
+          </article>
+          <article className="ni-auth-biz__card">
+            <h3>One license, every channel</h3>
+            <p>
+              Commercial use is included: social, email, web, ads, decks, and
+              print. No per-channel fees, no extra paperwork.
+            </p>
+          </article>
+        </div>
+
+        <div className="ni-auth-math">
+          <div>
+            <span>Full retail</span>
+            <strong>$100</strong>
+            <em>per cartoon</em>
+          </div>
+          <span className="ni-auth-math__arrow" aria-hidden="true">
+            →
+          </span>
+          <div>
+            <span>In a pack</span>
+            <strong>$1</strong>
+            <em>per cartoon</em>
+          </div>
+          <span className="ni-auth-math__arrow" aria-hidden="true">
+            =
+          </span>
+          <div>
+            <span>10-cartoon pack</span>
+            <strong>$10</strong>
+            <em>10 posts, 10 emails, 10 ads</em>
+          </div>
+        </div>
+
+        <div className="ni-auth-biz__actions">
+          <a className="ni-btn ni-btn--primary" href="/pricing">
+            See pack pricing <span aria-hidden="true">→</span>
+          </a>
+          <a className="ni-btn ni-btn--outline" href="/contact">
+            Ask Bob about a custom panel
+          </a>
+        </div>
+      </section>
+    </>
   );
 }
 

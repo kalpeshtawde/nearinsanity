@@ -86,6 +86,11 @@ export const LEGACY_V2_CSS = `
   max-width: 560px;
 }
 
+/* The sign-in page uses a full-width card inside its two-column shell. */
+.ni2-legacy .ni-auth-card.ni-auth-card--wide {
+  max-width: none;
+}
+
 .ni2-legacy .ni-pricing {
   grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 16px;
