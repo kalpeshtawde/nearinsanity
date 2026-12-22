@@ -3,6 +3,11 @@ name: Deploy to Production
 on:
   push:
     branches: ["main"]
+  workflow_dispatch:
+
+concurrency:
+  group: nearinsanity-production
+  cancel-in-progress: false
 
 jobs:
   deploy:
@@ -11,31 +16,49 @@ jobs:
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v3
+        uses: actions/checkout@v4
 
-      - name: Set up Node.js
-        uses: actions/setup-node@v3
+      # Build both images on GitHub, where npm and pip can reach the network.
+      # The server only loads the finished images — no server-side builds.
+      - name: Build images
+        run: |
+          set -e
+          docker build -t nearinsanity_nearinsanity-web:latest .
+          docker build -t nearinsanity_backend:latest ./backend
+          docker save \
+            nearinsanity_nearinsanity-web:latest \
+            nearinsanity_backend:latest \
+            -o "$GITHUB_WORKSPACE/nearinsanity-images.tar"
+
+      - name: Upload images to server
+        uses: appleboy/scp-action@v0.1.7
         with:
-          node-version: '18'
-          cache: 'npm'
+          host: ${{ secrets.SSH_HOST }}
+          username: ${{ secrets.SSH_USER }}
+          key: ${{ secrets.SSH_PRIVATE_KEY }}
+          port: 22
+          source: "nearinsanity-images.tar"
+          target: "/tmp"
+          overwrite: true
+          timeout: "10m"
 
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Build project
-        run: npm run build
-
-      - name: Deploy to Server
-        if: success()
+      - name: Deploy on server
         uses: appleboy/ssh-action@v1.0.3
         with:
           host: ${{ secrets.SSH_HOST }}
           username: ${{ secrets.SSH_USER }}
           key: ${{ secrets.SSH_PRIVATE_KEY }}
           port: 22
+          script_stop: true
+          command_timeout: "10m"
           script: |
+            set -e
             cd /root/src/nearinsanity
             git pull origin main
-            docker-compose -f docker-compose.prod.yml down
-            docker-compose -f docker-compose.prod.yml up -d --build
-            docker ps | grep nearinsanity-web
+            docker load -i /tmp/nearinsanity-images.tar
+            rm -f /tmp/nearinsanity-images.tar
+            docker-compose -f docker-compose.prod.yml up -d --no-build
+            sleep 6
+            docker-compose -f docker-compose.prod.yml exec -T backend python manage.py migrate
+            docker ps --format '{{.Names}} | {{.Status}}' | grep nearinsanity
+            curl -fsS -o /dev/null http://127.0.0.1:8087/
