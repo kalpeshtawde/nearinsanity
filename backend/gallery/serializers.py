@@ -23,6 +23,9 @@ class GalleryImageSerializer(serializers.ModelSerializer):
 
     image = serializers.ImageField(read_only=True)
     image_url = serializers.SerializerMethodField()
+    category_display = serializers.CharField(
+        source="get_category_display", read_only=True
+    )
     # ModelSerializer drops the model's `default=True` for BooleanFields —
     # declare it explicitly so new uploads are published by default.
     is_published = serializers.BooleanField(default=True)
@@ -34,6 +37,8 @@ class GalleryImageSerializer(serializers.ModelSerializer):
             "title",
             "slug",
             "tag",
+            "category",
+            "category_display",
             "description",
             "image",
             "image_url",

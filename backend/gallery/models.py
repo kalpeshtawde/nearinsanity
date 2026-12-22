@@ -26,6 +26,21 @@ class GalleryImage(models.Model):
         default="",
         help_text="Short category shown on the card, e.g. “Strange everyday moments”.",
     )
+
+    class Category(models.TextChoices):
+        WORKPLACE = "workplace", "Workplace Humor"
+        POLITICAL = "political", "Political Satire"
+        ABSURD = "absurd", "Absurd Humor"
+        SCHOOL = "school", "School Humor"
+        BUSINESS = "business", "Business Humor"
+        EVERYDAY = "everyday", "Everyday Life"
+        OTHER = "other", "Other"
+
+    category = models.CharField(
+        max_length=20,
+        choices=Category.choices,
+        help_text="Required primary category used by the storefront.",
+    )
     description = models.TextField(
         blank=True,
         default="",

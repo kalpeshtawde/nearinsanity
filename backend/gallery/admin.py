@@ -18,6 +18,7 @@ class GalleryImageAdmin(admin.ModelAdmin):
     list_display = (
         "thumbnail",
         "title",
+        "category",
         "tag",
         "is_published",
         "show_on_homepage",
@@ -27,6 +28,7 @@ class GalleryImageAdmin(admin.ModelAdmin):
     )
     list_display_links = ("thumbnail", "title")
     list_filter = (
+        "category",
         "is_published",
         "show_on_homepage",
         "show_in_hero",
@@ -48,6 +50,7 @@ class GalleryImageAdmin(admin.ModelAdmin):
                     "title",
                     "slug",
                     "tag",
+                    "category",
                     "description",
                     "alt_text",
                     "is_published",

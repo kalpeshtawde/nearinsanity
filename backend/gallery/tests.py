@@ -30,7 +30,10 @@ class GalleryApiTests(TestCase):
 
     def create_image(self, title="Published cartoon", published=True):
         return GalleryImage.objects.create(
-            title=title, image=make_image_file(), is_published=published
+            title=title,
+            category=GalleryImage.Category.EVERYDAY,
+            image=make_image_file(),
+            is_published=published,
         )
 
     def test_public_list_only_returns_published(self):
@@ -74,7 +77,12 @@ class GalleryApiTests(TestCase):
     def test_staff_can_upload_and_defaults_to_published(self):
         resp = self.staff_client.post(
             reverse("admin-gallery-list"),
-            {"title": "New upload", "tag": "Test", "image": make_image_file()},
+            {
+                "title": "New upload",
+                "tag": "Test",
+                "category": GalleryImage.Category.EVERYDAY,
+                "image": make_image_file(),
+            },
             format="multipart",
         )
 
@@ -100,7 +108,11 @@ class AccountCreditApiTests(TestCase):
     def setUp(self):
         self.client = APIClient()
         self.images = [
-            GalleryImage.objects.create(title=f"Cartoon {i}", image=make_image_file())
+            GalleryImage.objects.create(
+                title=f"Cartoon {i}",
+                category=GalleryImage.Category.EVERYDAY,
+                image=make_image_file(),
+            )
             for i in range(3)
         ]
 
@@ -456,6 +468,7 @@ class HomepageGalleryTests(TestCase):
     def make(self, title, flagged=False, published=True):
         return GalleryImage.objects.create(
             title=title,
+            category=GalleryImage.Category.EVERYDAY,
             image=make_image_file(),
             show_on_homepage=flagged,
             is_published=published,
@@ -513,6 +526,7 @@ class HeroGalleryTests(TestCase):
     def make(self, title, hero=False, published=True):
         return GalleryImage.objects.create(
             title=title,
+            category=GalleryImage.Category.EVERYDAY,
             image=make_image_file(),
             show_in_hero=hero,
             is_published=published,
@@ -524,12 +538,23 @@ class HeroGalleryTests(TestCase):
         self.assertEqual(resp.status_code, 200)
         self.assertEqual(resp.data, [])
 
-    def test_only_latest_flagged_returned(self):
-        self.make("First flagged", hero=True)
+    def test_flagged_returned_newest_first(self):
+        first = self.make("First flagged", hero=True)
         latest = self.make("Second flagged", hero=True)
         resp = self.client.get(reverse("gallery-hero"))
-        self.assertEqual(len(resp.data), 1)
+        self.assertEqual(len(resp.data), 2)
         self.assertEqual(resp.data[0]["id"], str(latest.id))
+        self.assertEqual(resp.data[1]["id"], str(first.id))
+
+    def test_returns_at_most_three_flagged(self):
+        for i in range(5):
+            self.make(f"Flagged {i}", hero=True)
+        resp = self.client.get(reverse("gallery-hero"))
+        self.assertEqual(len(resp.data), 3)
+        self.assertEqual(
+            [item["title"] for item in resp.data],
+            ["Flagged 4", "Flagged 3", "Flagged 2"],
+        )
 
     def test_unpublished_flagged_excluded(self):
         self.make("Hidden", hero=True, published=False)
