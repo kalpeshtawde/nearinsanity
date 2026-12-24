@@ -1,0 +1,6 @@
+User-agent: *
+Allow: /
+Disallow: /signin
+Disallow: /checkout
+
+Sitemap: https://nearinsanity.com/sitemap.xml

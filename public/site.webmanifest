@@ -1,0 +1,14 @@
+{
+  "name": "Near Insanity — Cartoons that get noticed.",
+  "short_name": "Near Insanity",
+  "description": "Hand-drawn single-panel cartoons for social posts, email newsletters, ads, and websites.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#F1F3FF",
+  "theme_color": "#0B0A1E",
+  "icons": [
+    { "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml" },
+    { "src": "/apple-touch-icon.png", "sizes": "180x180", "type": "image/png" }
+  ]
+}
