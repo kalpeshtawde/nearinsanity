@@ -606,6 +606,92 @@ export const NI2_CSS = `
   color: var(--ni2-paper);
 }
 
+.ni2-user-menu {
+  position: relative;
+}
+
+.ni2-user-menu__button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 190px;
+  padding: 8px 12px;
+  border: 2px solid var(--ni2-ink);
+  border-radius: 999px;
+  background: var(--ni2-cream);
+  color: var(--ni2-ink);
+  font-size: 0.8rem;
+  font-weight: 800;
+}
+
+.ni2-user-menu__email {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ni2-user-menu__panel {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 8px);
+  z-index: 130;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 230px;
+  padding: 10px;
+  background: var(--ni2-cream);
+  border: 2px solid var(--ni2-ink);
+  border-radius: 14px;
+  box-shadow: 6px 6px 0 rgba(11, 10, 30, 0.18);
+}
+
+.ni2-user-menu__email-full {
+  padding: 4px 8px;
+  font-size: 0.7rem;
+  color: var(--ni2-ink-soft);
+  word-break: break-all;
+}
+
+.ni2-user-menu__credits {
+  align-self: flex-start;
+  margin: 0 8px 4px;
+  padding: 2px 8px;
+  border: 1.5px solid var(--ni2-ink);
+  border-radius: 999px;
+  background: var(--ni2-lime);
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.ni2-user-menu__panel a,
+.ni2-user-menu__panel button {
+  display: block;
+  width: 100%;
+  padding: 8px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  text-align: left;
+  font-size: 0.82rem;
+  font-weight: 700;
+  text-decoration: none;
+  color: var(--ni2-ink);
+}
+
+.ni2-user-menu__panel a:hover,
+.ni2-user-menu__panel button:hover {
+  background: var(--ni2-paper-2);
+}
+
+.ni2-mobile-menu__account {
+  font-size: 0.82rem;
+  color: rgba(241, 243, 255, 0.68);
+  word-break: break-all;
+}
+
 .ni2-signin {
   white-space: nowrap;
   font-size: 0.9rem;
@@ -4074,6 +4160,18 @@ export const NI2_CSS = `
 /* Responsive                                                        */
 /* ---------------------------------------------------------------- */
 
+@media (max-width: 1400px) {
+  .ni2-user-menu__button {
+    max-width: 120px;
+  }
+}
+
+@media (max-width: 1300px) {
+  .ni2-user-menu {
+    display: none;
+  }
+}
+
 @media (max-width: 1200px) {
   .ni2-header__inner {
     gap: 10px;
@@ -4098,6 +4196,10 @@ export const NI2_CSS = `
     display: none;
   }
 
+  .ni2-user-menu {
+    display: none;
+  }
+
   .ni2-header__actions .ni2-btn {
     padding: 9px 14px;
   }
@@ -4115,6 +4217,10 @@ export const NI2_CSS = `
 
   .ni2-nav,
   .ni2-signin {
+    display: none;
+  }
+
+  .ni2-user-menu {
     display: none;
   }
 

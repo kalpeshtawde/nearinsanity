@@ -13,8 +13,7 @@ import {
   SelectionBar,
   SigninPage,
 } from './cartoon-pages';
-import { AuthProvider, useAuth } from './auth';
-import { SelectionProvider } from './selection';
+import { useAuth } from './auth';
 
 /**
  * Near Insanity — standalone concept preview for Bob Johnson's digital
@@ -116,21 +115,17 @@ export function CartoonPreview({ route }: { route: string }) {
   }, []);
 
   return (
-    <AuthProvider>
-      <SelectionProvider>
-        <div className="ni2-root ni2-site">
-          <style>{NI2_CSS}</style>
-          <SiteHeader />
-          <div className="ni-root ni2-legacy">
-            <style>{NI_CSS}</style>
-            <style>{LEGACY_V2_CSS}</style>
-            <StripeReturnBanner />
-            <main>{renderPage(route)}</main>
-            <SelectionBar />
-          </div>
-          <SiteFooter />
-        </div>
-      </SelectionProvider>
-    </AuthProvider>
+    <div className="ni2-root ni2-site">
+      <style>{NI2_CSS}</style>
+      <SiteHeader />
+      <div className="ni-root ni2-legacy">
+        <style>{NI_CSS}</style>
+        <style>{LEGACY_V2_CSS}</style>
+        <StripeReturnBanner />
+        <main>{renderPage(route)}</main>
+        <SelectionBar />
+      </div>
+      <SiteFooter />
+    </div>
   );
 }

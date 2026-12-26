@@ -7,6 +7,7 @@ import {
   Marquee,
 } from './ui';
 import { CONTACT, SOCIALS, V2_CARTOONS, type V2Cartoon } from './data';
+import { useAuth } from '../auth';
 
 /* ------------------------------------------------------------------ */
 /* Announcement ticker                                                 */
@@ -84,9 +85,12 @@ function Logo() {
 
 export function Header({ onSearch }: { onSearch?: () => void }) {
   const scrolled = useScrolled(18);
+  const { account, logout } = useAuth();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [userMenuOpen, setUserMenuOpen] = useState(false);
   const closeRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
+  const userMenuRef = useRef<HTMLDivElement>(null);
   useLockBody(menuOpen);
   useFocusTrap(menuRef, menuOpen);
 
@@ -99,6 +103,24 @@ export function Header({ onSearch }: { onSearch?: () => void }) {
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
   }, [menuOpen]);
+
+  useEffect(() => {
+    if (!userMenuOpen) return;
+    const onPointer = (e: PointerEvent) => {
+      if (!userMenuRef.current?.contains(e.target as Node)) {
+        setUserMenuOpen(false);
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setUserMenuOpen(false);
+    };
+    document.addEventListener('pointerdown', onPointer);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('pointerdown', onPointer);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [userMenuOpen]);
 
   return (
     <>
@@ -134,9 +156,52 @@ export function Header({ onSearch }: { onSearch?: () => void }) {
                 <Icon name="search" size={19} />
               </a>
             )}
-            <a className="ni2-signin" href="/signin">
-              Sign in
-            </a>
+            {account ? (
+              <div className="ni2-user-menu" ref={userMenuRef}>
+                <button
+                  type="button"
+                  className="ni2-user-menu__button"
+                  aria-haspopup="menu"
+                  aria-expanded={userMenuOpen}
+                  onClick={() => setUserMenuOpen((open) => !open)}
+                >
+                  <span className="ni2-user-menu__email">{account.email}</span>
+                  <span aria-hidden="true">▾</span>
+                </button>
+                {userMenuOpen && (
+                  <div className="ni2-user-menu__panel" role="menu">
+                    <span className="ni2-user-menu__email-full">
+                      {account.email}
+                    </span>
+                    <span className="ni2-user-menu__credits">
+                      {account.credits} credit
+                      {account.credits === 1 ? '' : 's'}
+                    </span>
+                    <a
+                      href="/checkout"
+                      role="menuitem"
+                      onClick={() => setUserMenuOpen(false)}
+                    >
+                      Go to checkout
+                    </a>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setUserMenuOpen(false);
+                        void logout();
+                      }}
+                    >
+                      Sign out
+                    </button>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <a className="ni2-signin" href="/signin">
+                Sign in
+              </a>
+            )}
             <a className="ni2-btn ni2-btn--ink ni2-btn--sm" href="/packs/10">
               Get cartoons
               <Icon name="arrowRight" size={17} />
@@ -193,14 +258,34 @@ export function Header({ onSearch }: { onSearch?: () => void }) {
             Get cartoons
             <Icon name="arrowRight" size={18} />
           </a>
-          <a
-            className="ni2-mobile-menu__contact"
-            href="/signin"
-            onClick={() => setMenuOpen(false)}
-          >
-            <Icon name="users" size={16} />
-            Sign in
-          </a>
+          {account ? (
+            <>
+              <span className="ni2-mobile-menu__account">
+                {account.email} · {account.credits} credit
+                {account.credits === 1 ? '' : 's'}
+              </span>
+              <button
+                type="button"
+                className="ni2-mobile-menu__contact"
+                onClick={() => {
+                  setMenuOpen(false);
+                  void logout();
+                }}
+              >
+                <Icon name="users" size={16} />
+                Sign out
+              </button>
+            </>
+          ) : (
+            <a
+              className="ni2-mobile-menu__contact"
+              href="/signin"
+              onClick={() => setMenuOpen(false)}
+            >
+              <Icon name="users" size={16} />
+              Sign in
+            </a>
+          )}
           <a className="ni2-mobile-menu__contact" href={`mailto:${CONTACT.email}`}>
             <Icon name="mail" size={16} />
             {CONTACT.email}

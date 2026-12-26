@@ -3,6 +3,8 @@ import { CartoonPreview } from './pages/CartoonPreview';
 import { BlogPage } from './pages/v2/blog';
 import { applySeo } from './pages/v2/seo';
 import { HomeV2 } from './pages/v2/HomeV2';
+import { AuthProvider } from './pages/auth';
+import { SelectionProvider } from './pages/selection';
 
 /** Parse the current pathname into a storefront route key. */
 function parseRouteFromPath(): string {
@@ -39,9 +41,17 @@ export default function App() {
     document.documentElement.lang = 'en';
   }, [route]);
 
-  if (route === 'v2') return <HomeV2 />;
-  if (route === 'blog' || route.startsWith('blog/')) {
-    return <BlogPage route={route} />;
-  }
-  return <CartoonPreview route={route} />;
+  return (
+    <AuthProvider>
+      <SelectionProvider>
+        {route === 'v2' ? (
+          <HomeV2 />
+        ) : route === 'blog' || route.startsWith('blog/') ? (
+          <BlogPage route={route} />
+        ) : (
+          <CartoonPreview route={route} />
+        )}
+      </SelectionProvider>
+    </AuthProvider>
+  );
 }
