@@ -32,6 +32,8 @@ urlpatterns = [
         name="stripe-checkout-session",
     ),
     path("stripe/webhook/", views.StripeWebhookView.as_view(), name="stripe-webhook"),
+    # Staff dashboard metrics (token auth, staff only)
+    path("stats/", views.StatsView.as_view(), name="stats"),
     # Staff CRUD API (requires admin login)
     path("admin/", include(router.urls)),
     # OpenAPI schema (JSON)

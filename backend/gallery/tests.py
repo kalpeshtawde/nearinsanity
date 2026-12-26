@@ -9,7 +9,9 @@ from django.urls import reverse
 from PIL import Image
 from rest_framework.test import APIClient
 
-from .models import CreditAccount, GalleryImage
+from rest_framework.authtoken.models import Token
+
+from .models import CreditAccount, GalleryImage, Subscription
 
 
 def make_image_file(name="cartoon.png") -> SimpleUploadedFile:
@@ -565,3 +567,58 @@ class HeroGalleryTests(TestCase):
         self.make("Flagged", hero=True)
         resp = self.client.get(reverse("gallery-list"))
         self.assertTrue(resp.data["results"][0]["show_in_hero"])
+
+
+class StatsApiTests(TestCase):
+    """The staff dashboard counts endpoint."""
+
+    def setUp(self):
+        User = get_user_model()
+        self.staff = User.objects.create_user(
+            username="staff@example.com",
+            email="staff@example.com",
+            password="password123",
+            is_staff=True,
+        )
+        self.customer = User.objects.create_user(
+            username="customer@example.com",
+            email="customer@example.com",
+            password="password123",
+        )
+        self.staff_token = Token.objects.create(user=self.staff)
+        self.customer_token = Token.objects.create(user=self.customer)
+        GalleryImage.objects.create(
+            title="Published",
+            category=GalleryImage.Category.EVERYDAY,
+            image=make_image_file(),
+        )
+        GalleryImage.objects.create(
+            title="Draft",
+            category=GalleryImage.Category.EVERYDAY,
+            image=make_image_file(),
+            is_published=False,
+        )
+        Subscription.objects.create(
+            user=self.customer,
+            plan_size=10,
+            amount=110,
+            credits_granted=110,
+        )
+
+    def test_staff_can_read_counts(self):
+        client = APIClient()
+        client.credentials(HTTP_AUTHORIZATION=f"Token {self.staff_token.key}")
+        resp = client.get(reverse("stats"))
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.data["gallery_images"], 2)
+        self.assertEqual(resp.data["published_gallery_images"], 1)
+        self.assertEqual(resp.data["users"], 2)
+        self.assertEqual(resp.data["subscriptions"], 1)
+
+    def test_customer_is_forbidden(self):
+        client = APIClient()
+        client.credentials(HTTP_AUTHORIZATION=f"Token {self.customer_token.key}")
+        self.assertEqual(client.get(reverse("stats")).status_code, 403)
+
+    def test_anonymous_is_unauthorized(self):
+        self.assertEqual(APIClient().get(reverse("stats")).status_code, 401)

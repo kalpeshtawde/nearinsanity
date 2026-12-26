@@ -1,8 +1,11 @@
+from django.contrib.auth import get_user_model
 from django.shortcuts import get_object_or_404
 from rest_framework import generics, viewsets
 from rest_framework.permissions import IsAdminUser
+from rest_framework.response import Response
+from rest_framework.views import APIView
 
-from .models import GalleryImage
+from .models import GalleryImage, Subscription
 from .serializers import AdminGalleryImageSerializer, GalleryImageSerializer
 
 
@@ -63,6 +66,29 @@ class HeroGalleryView(generics.ListAPIView):
             GalleryImage.objects.filter(
                 is_published=True, show_in_hero=True
             ).order_by("-created_at")[:3]
+        )
+
+
+class StatsView(APIView):
+    """Storefront counts for staff dashboards.
+
+    Uses the same token auth as the storefront sign-in. Staff-only because the
+    totals include business metrics.
+    """
+
+    permission_classes = [IsAdminUser]
+
+    def get(self, request):
+        gallery = GalleryImage.objects
+        return Response(
+            {
+                "gallery_images": gallery.count(),
+                "published_gallery_images": gallery.filter(
+                    is_published=True
+                ).count(),
+                "users": get_user_model().objects.count(),
+                "subscriptions": Subscription.objects.count(),
+            }
         )
 
 
