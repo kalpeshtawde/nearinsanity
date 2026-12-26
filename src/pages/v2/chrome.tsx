@@ -85,7 +85,7 @@ function Logo() {
 
 export function Header({ onSearch }: { onSearch?: () => void }) {
   const scrolled = useScrolled(18);
-  const { account, logout } = useAuth();
+  const { account, token, logout } = useAuth();
   const [menuOpen, setMenuOpen] = useState(false);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const closeRef = useRef<HTMLButtonElement>(null);
@@ -197,6 +197,8 @@ export function Header({ onSearch }: { onSearch?: () => void }) {
                   </div>
                 )}
               </div>
+            ) : token ? (
+              <span className="ni2-account-loading">Account…</span>
             ) : (
               <a className="ni2-signin" href="/signin">
                 Sign in
@@ -276,6 +278,8 @@ export function Header({ onSearch }: { onSearch?: () => void }) {
                 Sign out
               </button>
             </>
+          ) : token ? (
+            <span className="ni2-mobile-menu__account">Loading account…</span>
           ) : (
             <a
               className="ni2-mobile-menu__contact"

@@ -10,6 +10,7 @@ import {
 
 const API_BASE = (import.meta.env.VITE_API_BASE as string | undefined) ?? '';
 const TOKEN_KEY = 'ni-auth-token';
+const ACCOUNT_KEY = 'ni-auth-account';
 
 export interface Account {
   email: string;
@@ -92,7 +93,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [token, setToken] = useState<string | null>(() =>
     window.localStorage.getItem(TOKEN_KEY),
   );
-  const [account, setAccount] = useState<Account | null>(null);
+  const [account, setAccount] = useState<Account | null>(() => {
+    if (!window.localStorage.getItem(TOKEN_KEY)) return null;
+    try {
+      const raw = window.localStorage.getItem(ACCOUNT_KEY);
+      return raw ? (JSON.parse(raw) as Account) : null;
+    } catch {
+      return null;
+    }
+  });
   const [loading, setLoading] = useState(true);
   const [stripeEnabled, setStripeEnabled] = useState(false);
 
@@ -124,6 +133,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     void refresh();
   }, [refresh]);
+
+  // Cache the account so a full page navigation shows the signed-in header
+  // immediately, while /api/v1/me/ revalidates in the background.
+  useEffect(() => {
+    if (account) {
+      window.localStorage.setItem(ACCOUNT_KEY, JSON.stringify(account));
+    } else {
+      window.localStorage.removeItem(ACCOUNT_KEY);
+    }
+  }, [account]);
 
   const register = useCallback(async (email: string, password: string) => {
     const res = await api<AuthResponse>('/api/v1/auth/register/', {

@@ -686,6 +686,14 @@ export const NI2_CSS = `
   background: var(--ni2-paper-2);
 }
 
+.ni2-account-loading {
+  padding: 8px 10px;
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: var(--ni2-ink-soft);
+  white-space: nowrap;
+}
+
 .ni2-mobile-menu__account {
   font-size: 0.82rem;
   color: rgba(241, 243, 255, 0.68);
@@ -4168,6 +4176,10 @@ export const NI2_CSS = `
 
 @media (max-width: 1300px) {
   .ni2-user-menu {
+    display: none;
+  }
+
+  .ni2-account-loading {
     display: none;
   }
 }
