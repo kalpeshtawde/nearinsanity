@@ -146,6 +146,24 @@ function seoForRoute(route: string): PageSeo {
     };
   }
 
+  if (route === 'privacy') {
+    return {
+      title: 'Privacy & Refund Policy — Near Insanity',
+      description:
+        'What Near Insanity collects, how payments are handled, and exactly when a cartoon pack, engraving, or membership can be refunded.',
+      path: '/privacy',
+      schema: {
+        '@context': 'https://schema.org',
+        '@type': 'WebPage',
+        name: 'Privacy & Refund Policy — Near Insanity',
+        url: `${SITE}/privacy`,
+        dateModified: '2026-12-26',
+        description:
+          'Privacy policy, refund and cancellation terms for Near Insanity cartoon packs, engraving, and memberships.',
+      },
+    };
+  }
+
   if (route === 'blog') {
     return {
       title: 'The Notebook — Near Insanity',

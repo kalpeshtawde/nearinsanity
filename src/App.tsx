@@ -3,6 +3,7 @@ import { CartoonPreview } from './pages/CartoonPreview';
 import { BlogPage } from './pages/v2/blog';
 import { applySeo } from './pages/v2/seo';
 import { HomeV2 } from './pages/v2/HomeV2';
+import { LegalPage } from './pages/v2/legal';
 import { AuthProvider } from './pages/auth';
 import { SelectionProvider } from './pages/selection';
 
@@ -17,6 +18,7 @@ function parseRouteFromPath(): string {
   if (path === '/signin') return 'signin';
   if (path === '/contact') return 'contact';
   if (path === '/blog') return 'blog';
+  if (path === '/privacy') return 'privacy';
   if (path.startsWith('/blog/')) return path.slice(1); // 'blog/<slug>'
   if (path.startsWith('/packs/')) return path.slice(1); // 'packs/10'
   if (path === '/membership') return 'membership';
@@ -48,6 +50,8 @@ export default function App() {
           <HomeV2 />
         ) : route === 'blog' || route.startsWith('blog/') ? (
           <BlogPage route={route} />
+        ) : route === 'privacy' ? (
+          <LegalPage />
         ) : (
           <CartoonPreview route={route} />
         )}

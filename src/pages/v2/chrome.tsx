@@ -442,7 +442,7 @@ const FOOTER_COLS = [
     links: [
       { label: 'Meet Bob', href: '/contact' },
       { label: 'Contact', href: '/contact' },
-      { label: 'Privacy & refunds', href: '/contact' },
+      { label: 'Privacy & refunds', href: '/privacy' },
       { label: 'Weekly newsletter', href: '/#newsletter' },
       { label: 'Back to top', href: '/#top' },
     ],
