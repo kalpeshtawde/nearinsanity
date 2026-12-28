@@ -123,7 +123,7 @@ export function CartoonPreview({ route }: { route: string }) {
         <style>{LEGACY_V2_CSS}</style>
         <StripeReturnBanner />
         <main>{renderPage(route)}</main>
-        <SelectionBar />
+        <SelectionBar atCheckout={route === 'checkout'} />
       </div>
       <SiteFooter />
     </div>

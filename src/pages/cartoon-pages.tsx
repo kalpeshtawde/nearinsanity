@@ -360,7 +360,7 @@ export function GalleryPage() {
 /* ------------------------------------------------------------------ */
 
 /** Floating bar shown once the user has picked cartoons. */
-export function SelectionBar() {
+export function SelectionBar({ atCheckout = false }: { atCheckout?: boolean }) {
   const { selected, clear, max } = useSelection();
   const count = selected.length;
   if (count === 0) return null;
@@ -373,10 +373,27 @@ export function SelectionBar() {
       <button type="button" className="ni-select-bar__clear" onClick={clear}>
         Clear
       </button>
-      <a className="ni-select-bar__cta" href="/checkout">
-        Checkout <span aria-hidden="true">→</span>
-      </a>
+      {atCheckout ? (
+        <button
+          type="button"
+          className="ni-select-bar__cta"
+          onClick={() => scrollToSection('checkout-summary')}
+        >
+          Review order <span aria-hidden="true">↓</span>
+        </button>
+      ) : (
+        <a className="ni-select-bar__cta" href="/checkout">
+          Checkout <span aria-hidden="true">→</span>
+        </a>
+      )}
     </div>
+  );
+}
+
+/** Ids come from the gallery API as UUIDs; the offline fallback list uses slugs. */
+function isCatalogId(id: string): boolean {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+    id,
   );
 }
 
@@ -386,6 +403,8 @@ export function CheckoutPage() {
   const { account, checkout } = useAuth();
   const [engraved, setEngraved] = useState(true);
   const [url, setUrl] = useState('');
+  const [urlError, setUrlError] = useState(false);
+  const urlRef = useRef<HTMLInputElement>(null);
   const [resolved, setResolved] = useState<Record<string, Resolution>>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -459,6 +478,21 @@ export function CheckoutPage() {
   const urlMissing = engraved && !url.trim();
 
   const complete = async () => {
+    // The URL is only required for engraving — ask on submit rather than
+    // arriving with a dead button and an error nobody caused.
+    if (urlMissing) {
+      setUrlError(true);
+      urlRef.current?.focus();
+      return;
+    }
+    // A bundled fallback cartoon (slug id) is not a real catalog item, so the
+    // order can never be filled — say so instead of letting the API 400.
+    if (selected.some((c) => !isCatalogId(c.id))) {
+      setError(
+        'Some cartoons in your selection are not in the live catalog. Remove them and add them again from the gallery.',
+      );
+      return;
+    }
     setError(null);
     setBusy(true);
     try {
@@ -516,7 +550,7 @@ export function CheckoutPage() {
           ))}
         </div>
 
-        <aside className="ni-checkout-summary">
+        <aside className="ni-checkout-summary" id="checkout-summary">
           <h3>
             {count} cartoon{count === 1 ? '' : 's'}
           </h3>
@@ -565,7 +599,10 @@ export function CheckoutPage() {
                 role="radio"
                 aria-checked={!engraved}
                 className={!engraved ? 'is-selected' : ''}
-                onClick={() => setEngraved(false)}
+                onClick={() => {
+                  setEngraved(false);
+                  setUrlError(false);
+                }}
               >
                 No thanks
               </button>
@@ -574,14 +611,24 @@ export function CheckoutPage() {
               <label className="ni-checkout-url">
                 Your website URL
                 <input
+                  ref={urlRef}
                   type="text"
                   value={url}
-                  onChange={(e) => setUrl(e.target.value)}
+                  onChange={(e) => {
+                    setUrl(e.target.value);
+                    if (e.target.value.trim()) setUrlError(false);
+                  }}
                   placeholder="yourbusiness.com"
                   autoComplete="url"
+                  aria-invalid={urlError || undefined}
                   required
                 />
               </label>
+            )}
+            {urlError && (
+              <p className="ni-auth-error" role="alert">
+                Enter the website URL to engrave, or choose “No thanks”.
+              </p>
             )}
           </div>
 
@@ -614,23 +661,14 @@ export function CheckoutPage() {
               Sign in to check out <span aria-hidden="true">→</span>
             </a>
           ) : enough ? (
-            <>
-              <button
-                type="button"
-                className="ni-btn ni-btn--primary ni-checkout-summary__cta"
-                onClick={complete}
-                disabled={busy || urlMissing}
-              >
-                {busy
-                  ? 'Checking out…'
-                  : `Complete checkout — uses ${total.toLocaleString()} credits`}
-              </button>
-              {urlMissing && (
-                <p className="ni-auth-error">
-                  Enter the website URL to engrave.
-                </p>
-              )}
-            </>
+            <button
+              type="button"
+              className="ni-btn ni-btn--primary ni-checkout-summary__cta"
+              onClick={complete}
+              disabled={busy}
+            >
+              {busy ? 'Checking out…' : 'Complete checkout'}
+            </button>
           ) : (
             <>
               <p className="ni-auth-error">
@@ -1262,6 +1300,7 @@ export function SigninPage() {
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [emailTaken, setEmailTaken] = useState(false);
   const [busy, setBusy] = useState(false);
   const [subscribedCredits, setSubscribedCredits] = useState<number | null>(null);
   const [art, setArt] = useState<AuthArt[]>(AUTH_ART_FALLBACK);
@@ -1300,9 +1339,16 @@ export function SigninPage() {
     };
   }, []);
 
+  const switchMode = (nextMode: 'login' | 'register') => {
+    setMode(nextMode);
+    setError(null);
+    setEmailTaken(false);
+  };
+
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     setError(null);
+    setEmailTaken(false);
     setBusy(true);
     try {
       if (mode === 'register') {
@@ -1320,7 +1366,11 @@ export function SigninPage() {
         window.location.assign(next);
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Something went wrong.');
+      const message = err instanceof Error ? err.message : 'Something went wrong.';
+      setError(message);
+      // The backend rejects a duplicate email — offer the sign-in path instead
+      // of leaving the shopper at a dead end.
+      setEmailTaken(mode === 'register' && /already exists/i.test(message));
     } finally {
       setBusy(false);
     }
@@ -1504,7 +1554,7 @@ export function SigninPage() {
                   role="radio"
                   aria-checked={mode === 'login'}
                   className={mode === 'login' ? 'is-selected' : ''}
-                  onClick={() => setMode('login')}
+                  onClick={() => switchMode('login')}
                 >
                   Sign in
                 </button>
@@ -1513,7 +1563,7 @@ export function SigninPage() {
                   role="radio"
                   aria-checked={mode === 'register'}
                   className={mode === 'register' ? 'is-selected' : ''}
-                  onClick={() => setMode('register')}
+                  onClick={() => switchMode('register')}
                 >
                   Create account
                 </button>
@@ -1570,7 +1620,20 @@ export function SigninPage() {
                     pack after signing up, or ask Bob for a custom quote.
                   </p>
                 )}
-                {error && <p className="ni-auth-error">{error}</p>}
+                {error && (
+                  <p className="ni-auth-error" role="alert">
+                    <span>{error}</span>
+                    {emailTaken && (
+                      <button
+                        type="button"
+                        className="ni-auth-error__action"
+                        onClick={() => switchMode('login')}
+                      >
+                        Sign in instead <span aria-hidden="true">→</span>
+                      </button>
+                    )}
+                  </p>
+                )}
                 <button
                   type="submit"
                   className="ni-btn ni-btn--primary ni-auth-submit"

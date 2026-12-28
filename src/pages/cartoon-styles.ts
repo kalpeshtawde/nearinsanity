@@ -1368,12 +1368,14 @@ export const NI_CSS = `
   display: inline-block;
   background: var(--ni-red);
   color: #fff;
+  font-family: inherit;
   font-weight: 800;
   font-size: 0.92rem;
   padding: 8px 18px;
   border-radius: 999px;
   text-decoration: none;
   border: 2px solid var(--ni-red);
+  cursor: pointer;
   transition: background-color 0.15s ease, color 0.15s ease;
 }
 
@@ -1451,6 +1453,8 @@ export const NI_CSS = `
   padding: 22px;
   position: sticky;
   top: 90px;
+  /* Keep the box clear of the sticky header when the selection bar jumps here. */
+  scroll-margin-top: 96px;
 }
 
 .ni-checkout-summary h3 {
@@ -1547,6 +1551,12 @@ export const NI_CSS = `
   margin: 0 0 10px;
   font-size: 0.86rem;
   color: var(--ni-ink-soft);
+}
+
+/* The URL alert sits under the field with its own breathing room. */
+.ni-checkout-engrave p.ni-auth-error {
+  margin: 10px 0 0;
+  font-size: 0.88rem;
 }
 
 .ni-checkout-url {
@@ -1879,10 +1889,38 @@ export const NI_CSS = `
 }
 
 .ni-auth-error {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
   margin: 0;
+  padding: 10px 14px;
+  background: rgba(255, 46, 147, 0.08);
+  border: 2px solid var(--ni-red);
+  border-radius: 10px;
   color: var(--ni-red);
   font-weight: 700;
   font-size: 0.9rem;
+  line-height: 1.45;
+}
+
+.ni-auth-error__action {
+  display: inline;
+  background: none;
+  border: 0;
+  padding: 0;
+  font-family: inherit;
+  font-size: 0.9rem;
+  font-weight: 800;
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.ni-auth-error__action:hover {
+  color: var(--ni-ink);
 }
 
 .ni-auth-actions {

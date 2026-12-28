@@ -48,14 +48,28 @@ interface AuthContextValue {
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
+/**
+ * Pull the first human-readable message out of a DRF error body.
+ *
+ * DRF nests field errors arbitrarily deep — `{"image_ids": {"0": ["…"]}}` for
+ * a list field — so walk the whole payload rather than only the first level,
+ * otherwise the shopper is left with a bare "Request failed (400)".
+ */
 function firstError(data: unknown, fallback: string): string {
   if (typeof data === 'string') return data;
+  if (Array.isArray(data)) {
+    for (const item of data) {
+      const found = firstError(item, '');
+      if (found) return found;
+    }
+    return fallback;
+  }
   if (data && typeof data === 'object') {
     const record = data as Record<string, unknown>;
     if (typeof record.detail === 'string') return record.detail;
     for (const value of Object.values(record)) {
-      if (typeof value === 'string') return value;
-      if (Array.isArray(value) && typeof value[0] === 'string') return value[0];
+      const found = firstError(value, '');
+      if (found) return found;
     }
   }
   return fallback;

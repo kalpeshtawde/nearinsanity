@@ -138,6 +138,12 @@ export const LEGACY_V2_CSS = `
   color: var(--ni2-ink-soft);
 }
 
+/* Errors are alerts, not body copy — this has to out-rank the rule above. */
+.ni2-legacy .ni-auth-card p.ni-auth-error,
+.ni2-legacy .ni-checkout-summary p.ni-auth-error {
+  color: var(--ni2-magenta-deep);
+}
+
 .ni2-legacy .ni-kicker {
   background: var(--ni2-lime);
   color: var(--ni2-ink);
@@ -184,6 +190,19 @@ export const LEGACY_V2_CSS = `
 .ni2-legacy .ni-btn--outline:hover {
   background: var(--ni2-paper-2);
   box-shadow: 0 5px 0 rgba(11, 10, 30, 0.2);
+}
+
+/* Disabled means "busy", not "broken": mute the fill instead of fading an
+   ink button into muddy grey. */
+.ni2-legacy .ni-btn:disabled,
+.ni2-legacy .ni-btn:disabled:hover {
+  background: var(--ni2-paper-2);
+  border-color: var(--ni2-line);
+  color: var(--ni2-ink-soft);
+  box-shadow: none;
+  transform: none;
+  opacity: 1;
+  cursor: progress;
 }
 
 .ni2-legacy .ni-iconbtn {
@@ -305,6 +324,11 @@ export const LEGACY_V2_CSS = `
 .ni2-legacy .ni-checkout-url input:focus-visible {
   outline: 3px solid var(--ni2-cyan);
   outline-offset: 2px;
+}
+
+/* A field flagged by checkout validation turns magenta, not just its message. */
+.ni2-legacy .ni-checkout-url input[aria-invalid='true'] {
+  border-color: var(--ni2-magenta);
 }
 
 .ni2-legacy .ni-mode-toggle {
