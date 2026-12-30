@@ -420,11 +420,19 @@ export const NI2_CSS = `
   text-transform: uppercase;
 }
 
+.ni2-announce__row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 0 16px;
+  text-align: center;
+}
+
 .ni2-announce__item {
   display: inline-flex;
   align-items: center;
   gap: 14px;
-  padding-right: 34px;
   white-space: nowrap;
 }
 
@@ -1033,6 +1041,23 @@ export const NI2_CSS = `
 
 .ni2-hero__panel:hover img {
   transform: scale(1.03);
+}
+
+.ni2-hero__engraved {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 14px 0 0;
+  color: var(--ni2-paper);
+  font-size: 0.9rem;
+  line-height: 1.4;
+  opacity: 0.92;
+}
+
+.ni2-hero__engraved svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--ni2-lime);
 }
 
 .ni2-hero__plaque {

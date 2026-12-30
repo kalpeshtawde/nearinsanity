@@ -49,149 +49,118 @@ export const CARTOONS: Cartoon[] = [
   },
 ];
 
-/** The four pack sizes; 10 is the proposed starting offer. */
+/** The pack sizes Bob sells. Single cartoons are sold at the list price. */
 export const PACKS = [
-  { size: 10, desc: 'A starter set of Bob’s best cartoons — the proposed starting pack.' },
-  { size: 20, desc: 'A deeper run through the favourites.' },
-  { size: 30, desc: 'A solid wall of absurdity.' },
-  { size: 50, desc: 'The near-complete shared catalog.' },
+  { size: 10, desc: 'Ten cartoons, your website engraved on every one.' },
+  { size: 50, desc: 'The near-complete catalog, your website engraved on every one.' },
 ] as const;
-
-/**
- * Smallest pack that covers `count` selected images. Picks the base 10-pack,
- * then elevates to the next size as the selection grows (11 → 20, 21 → 30,
- * 31 → 50). Anything beyond the largest pack stays at 50.
- */
-export function planForCount(count: number): number {
-  const pack = PACKS.find((p) => p.size >= count);
-  return pack ? pack.size : PACKS[PACKS.length - 1].size;
-}
 
 /**
  * Single source of truth for pricing.
  *
- * Cartoons cost $1 each in every funnel pack (full retail is $100 each).
- * Adding your URL (engraving) is priced per cartoon by tier:
- *   - 10-pack (nearinsanitypics.com):  $10/cartoon → $100
- *   - 20-pack (nearinsanitynow.com):   $20/cartoon → $400
- *   - 30-pack (nearinsanitymagic.com): $30/cartoon → $900
- *   - 50-pack (nearinsanity4u.com):    $50/cartoon → $2,500
+ * A cartoon costs $20 and that price includes engraving the buyer's website on
+ * the artwork — there is no separate URL charge, and no add-on to explain at
+ * the invoice. Packs discount the cartoon, never the engraving:
+ *   - 10-pack: $150  (list $200, saves $50, $15.00 a cartoon)
+ *   - 50-pack: $500  (list $1,000, saves $500, $10.00 a cartoon)
+ *
+ * Credits count cartoons, not dollars: one credit buys one cartoon.
  */
-export const PER_CARTOON_PRICE = 1;
+export const PER_CARTOON_PRICE = 20;
 
-/** Full retail anchor per cartoon, before funnel pricing. */
-export const RETAIL_PER_CARTOON = 100;
+/** Full retail per cartoon before pack discounts. Same $20; kept for copy. */
+export const RETAIL_PER_CARTOON = 20;
+
+/** A single cartoon bought on its own, engraving and license included. */
+export const SINGLE_CARTOON_PRICE = PER_CARTOON_PRICE;
 
 export interface PackPricing {
   size: number;
-  /** One-time base price for the pack, USD ($1 per cartoon). */
-  basePrice: number;
-  /** URL engraving rate per cartoon at this tier ($10 / $20 / $30 / $50). */
-  engravingPerCartoon: number;
-  /** engravingPerCartoon × size. */
-  engravingFee: number;
-  /** basePrice + engravingFee. */
-  totalWithEngraving: number;
-  /** Credits granted on subscription — credits are dollars. */
+  /** One-time price in USD. Engraving and the commercial license are included. */
+  price: number;
+  /** size × PER_CARTOON_PRICE. */
+  listPrice: number;
+  /** listPrice − price. */
+  saving: number;
+  /** price ÷ size. */
+  perCartoon: number;
+  /** Credits granted — one per cartoon. */
   credits: number;
-  /** Funnel vanity-URL badge shown on the offer card. */
-  vanityDomain: string;
 }
 
-function packPricing(size: number, vanityDomain: string): PackPricing {
-  const basePrice = size * PER_CARTOON_PRICE;
-  const engravingPerCartoon = size; // tier rate: $10, $20, $30, $50 per cartoon
-  const engravingFee = size * engravingPerCartoon;
-  const totalWithEngraving = basePrice + engravingFee;
+function packPricing(size: number, price: number): PackPricing {
+  const listPrice = size * PER_CARTOON_PRICE;
   return {
     size,
-    basePrice,
-    engravingPerCartoon,
-    engravingFee,
-    totalWithEngraving,
-    credits: totalWithEngraving,
-    vanityDomain,
+    price,
+    listPrice,
+    saving: listPrice - price,
+    perCartoon: price / size,
+    credits: size,
   };
 }
 
-/** Per-pack pricing — the interactive total calculator reads from here. */
+/** Per-pack pricing — every price surface reads from here. */
 export const PACK_PRICING: Record<number, PackPricing> = {
-  10: packPricing(10, 'nearinsanitypics.com'),
-  20: packPricing(20, 'nearinsanitynow.com'),
-  30: packPricing(30, 'nearinsanitymagic.com'),
-  50: packPricing(50, 'nearinsanity4u.com'),
+  1: packPricing(1, SINGLE_CARTOON_PRICE),
+  10: packPricing(10, 150),
+  50: packPricing(50, 500),
 };
 
-/** Membership — Bob's proposed monthly price (details pending). */
+/** Membership — Bob's monthly price, unchanged while the benefits are finalised. */
 export const MEMBERSHIP_PRICE = 25;
 
 export interface Offer {
-  key: string; // 'packs/10' | 'packs/20' | 'packs/30' | 'packs/50' | 'membership'
+  key: string; // 'cartoon' | 'packs/10' | 'packs/50' | 'membership'
+  kind: 'single' | 'pack' | 'membership';
   label: string; // page heading
   offerName: string; // marketing name used in the offer list / panels
   href: string;
-  size?: number; // pack size for pack offers
+  size?: number; // pack size, for pack offers only
   blurb: string;
-  vanityDomain?: string;
-  basePrice?: number;
-  totalWithEngraving?: number;
+  price?: number;
   monthlyPrice?: number;
 }
 
-/** The five offers that will live on nearinsanity.com. */
+/** The four things Bob sells, in the order they should be offered. */
 export const OFFERS: Offer[] = [
   {
+    key: 'cartoon',
+    kind: 'single',
+    label: 'Single cartoon',
+    offerName: 'Single Cartoon',
+    href: '/cartoon',
+    blurb:
+      'One cartoon with your website engraved on it and the commercial license included.',
+    price: SINGLE_CARTOON_PRICE,
+  },
+  {
     key: 'packs/10',
+    kind: 'pack',
     label: '10-Cartoon Pack',
     offerName: '10-Cartoon Starter Pack',
     href: '/packs/10',
     size: 10,
-    blurb: 'The proposed starting pack — a starter set of Bob’s best cartoons.',
-    vanityDomain: PACK_PRICING[10].vanityDomain,
-    basePrice: PACK_PRICING[10].basePrice,
-    totalWithEngraving: PACK_PRICING[10].totalWithEngraving,
-  },
-  {
-    key: 'packs/20',
-    label: '20-Cartoon Pack',
-    offerName: '20-Cartoon Growth Pack',
-    href: '/packs/20',
-    size: 20,
-    blurb: 'A deeper run through the favourites.',
-    vanityDomain: PACK_PRICING[20].vanityDomain,
-    basePrice: PACK_PRICING[20].basePrice,
-    totalWithEngraving: PACK_PRICING[20].totalWithEngraving,
-  },
-  {
-    key: 'packs/30',
-    label: '30-Cartoon Pack',
-    offerName: '30-Cartoon Pro Pack',
-    href: '/packs/30',
-    size: 30,
-    blurb: 'A solid wall of absurdity.',
-    vanityDomain: PACK_PRICING[30].vanityDomain,
-    basePrice: PACK_PRICING[30].basePrice,
-    totalWithEngraving: PACK_PRICING[30].totalWithEngraving,
+    blurb: 'Ten cartoons — save $50 against the single price.',
+    price: PACK_PRICING[10].price,
   },
   {
     key: 'packs/50',
+    kind: 'pack',
     label: '50-Cartoon Pack',
     offerName: '50-Cartoon Agency Pack',
     href: '/packs/50',
     size: 50,
-    blurb: 'The near-complete shared catalog.',
-    vanityDomain: PACK_PRICING[50].vanityDomain,
-    basePrice: PACK_PRICING[50].basePrice,
-    totalWithEngraving: PACK_PRICING[50].totalWithEngraving,
+    blurb: 'The near-complete catalog — save $500 against the single price.',
+    price: PACK_PRICING[50].price,
   },
   {
     key: 'membership',
+    kind: 'membership',
     label: 'Membership',
     offerName: 'All-Access Membership',
     href: '/membership',
-    blurb:
-      '$25/month — or upgrade to lifetime/unlimited access to the catalog.',
-    vanityDomain: 'nearinsanity.com',
+    blurb: 'Every panel Bob has drawn, delivered to you every month.',
     monthlyPrice: MEMBERSHIP_PRICE,
   },
 ];

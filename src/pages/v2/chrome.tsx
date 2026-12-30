@@ -1,11 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Icon } from './icons';
-import {
-  useFocusTrap,
-  useLockBody,
-  useScrolled,
-  Marquee,
-} from './ui';
+import { useFocusTrap, useLockBody, useScrolled } from './ui';
 import { CONTACT, SOCIALS, V2_CARTOONS, type V2Cartoon } from './data';
 import { useAuth } from '../auth';
 
@@ -14,23 +9,20 @@ import { useAuth } from '../auth';
 /* ------------------------------------------------------------------ */
 
 const ANNOUNCEMENTS = [
-  'New cartoon every Friday',
-  'Monday Madness — 10-pack from $10',
-  'Put your website on the artwork',
-  'Caption contest open now',
+  'One cartoon, $20 — your website engraved on the artwork',
 ];
 
 export function Announcement() {
   return (
     <div className="ni2-announce">
-      <Marquee duration={38}>
+      <div className="ni2-announce__row">
         {ANNOUNCEMENTS.map((item) => (
           <span className="ni2-announce__item" key={item}>
             {item}
             <Icon name="sparkle" size={12} strokeWidth={2.4} />
           </span>
         ))}
-      </Marquee>
+      </div>
     </div>
   );
 }
@@ -41,7 +33,7 @@ export function Announcement() {
 
 const NAV = [
   { label: 'Cartoons', href: '/gallery' },
-  { label: 'Categories', href: '/#categories' },
+  { label: 'Pricing', href: '/pricing' },
   { label: 'Business', href: '/#business' },
   { label: 'Blog', href: '/blog' },
   { label: 'Contact', href: '/contact' },
@@ -204,8 +196,8 @@ export function Header({ onSearch }: { onSearch?: () => void }) {
                 Sign in
               </a>
             )}
-            <a className="ni2-btn ni2-btn--ink ni2-btn--sm" href="/packs/10">
-              Get cartoons
+            <a className="ni2-btn ni2-btn--ink ni2-btn--sm" href="/cartoon">
+              Get a cartoon — $20
               <Icon name="arrowRight" size={17} />
             </a>
             <button
@@ -254,10 +246,10 @@ export function Header({ onSearch }: { onSearch?: () => void }) {
         <div className="ni2-mobile-menu__foot">
           <a
             className="ni2-btn ni2-btn--lime"
-            href="/packs/10"
+            href="/cartoon"
             onClick={() => setMenuOpen(false)}
           >
-            Get cartoons
+            Get a cartoon — $20
             <Icon name="arrowRight" size={18} />
           </a>
           {account ? (
@@ -290,9 +282,13 @@ export function Header({ onSearch }: { onSearch?: () => void }) {
               Sign in
             </a>
           )}
-          <a className="ni2-mobile-menu__contact" href={`mailto:${CONTACT.email}`}>
+          <a
+            className="ni2-mobile-menu__contact"
+            href="/contact"
+            onClick={() => setMenuOpen(false)}
+          >
             <Icon name="mail" size={16} />
-            {CONTACT.email}
+            Contact Bob
           </a>
         </div>
       </div>
@@ -430,10 +426,11 @@ const FOOTER_COLS = [
   {
     title: 'For business',
     links: [
-      { label: 'Cartoon packs', href: '/packs/10' },
+      { label: 'Single cartoon — $20', href: '/cartoon' },
+      { label: '10-cartoon pack — $150', href: '/packs/10' },
+      { label: '50-cartoon pack — $500', href: '/packs/50' },
       { label: 'Pricing', href: '/pricing' },
       { label: 'Membership', href: '/membership' },
-      { label: 'Licensing & usage', href: '/#trust' },
       { label: 'Request a custom cartoon', href: '/contact' },
     ],
   },
@@ -501,10 +498,6 @@ export function Footer() {
           <span>
             <Icon name="send" size={15} />
             <a href={CONTACT.phoneHref}>{CONTACT.phone}</a>
-          </span>
-          <span className="ni2-footer__note">
-            Newsletter and caption forms are preview-only. Social links are
-            coming soon.
           </span>
         </div>
 

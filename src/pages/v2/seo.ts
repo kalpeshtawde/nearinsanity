@@ -118,7 +118,7 @@ function seoForRoute(route: string): PageSeo {
     return {
       title: 'Cartoon Packs & Pricing — Near Insanity',
       description:
-        'Cartoon packs from $10, with your website URL engraved on the artwork. Commercial license included.',
+        'Cartoons from $20, with your website URL engraved on the artwork and the commercial license included.',
       path: '/pricing',
       schema: {
         '@context': 'https://schema.org',
@@ -126,7 +126,7 @@ function seoForRoute(route: string): PageSeo {
         name: 'Cartoon Packs & Pricing — Near Insanity',
         url: `${SITE}/pricing`,
         description:
-          'Cartoon packs from $10, with your website URL engraved on the artwork.',
+          'Cartoons from $20, with your website URL engraved on the artwork.',
       },
     };
   }

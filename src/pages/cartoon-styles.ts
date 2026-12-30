@@ -424,14 +424,6 @@ export const NI_CSS = `
   overflow: hidden;
 }
 
-/* On phones, drop the decorative collage so the pack heading and price
-   are both visible after jumping to the starter pack. */
-@media (max-width: 640px) {
-  .ni-offer-card__top .ni-showcase {
-    display: none;
-  }
-}
-
 .ni-hero__art-col {
   justify-self: center;
   width: 100%;
@@ -835,7 +827,7 @@ export const NI_CSS = `
 
 @media (min-width: 1100px) {
   .ni-offer-layout {
-    grid-template-columns: 72fr 28fr;
+    grid-template-columns: minmax(0, 1fr);
     align-items: stretch;
   }
 }
@@ -949,6 +941,23 @@ export const NI_CSS = `
   margin: 0;
 }
 
+.ni-offer__lede {
+  margin: 0 0 10px;
+  color: var(--ni-ink-soft);
+  font-size: 1.05rem;
+  max-width: 58ch;
+}
+
+.ni-offer__guarantee {
+  margin: 14px 0 0;
+  padding: 12px 14px;
+  border: 2px solid var(--ni-ink);
+  background: var(--ni-paper-light);
+  font-size: 0.92rem;
+  line-height: 1.45;
+  max-width: 46ch;
+}
+
 .ni-offer-card__desc {
   margin: 0;
   color: var(--ni-ink-soft);
@@ -963,6 +972,11 @@ export const NI_CSS = `
   gap: 18px;
   width: 100%;
   margin: 6px 0 2px;
+}
+
+.ni-showcase--single {
+  grid-template-columns: minmax(0, 1fr);
+  max-width: 620px;
 }
 
 .ni-showcard {

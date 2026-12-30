@@ -16,29 +16,24 @@ import {
 import { useAuth } from './auth';
 
 /**
- * Near Insanity — standalone concept preview for Bob Johnson's digital
- * cartoon storefront (prospective client mockup).
+ * Near Insanity — the storefront pages behind the marketing homepage.
  *
- * Multi-page demo rooted at /cartoon-preview (the finished storefront would
- * live entirely on nearinsanity.com):
- *   /cartoon-preview            — homepage
+ * Every route is served on nearinsanity.com:
  *   /gallery    — shared cartoon gallery
- *   /packs/10   — 10-cartoon pack
- *   /packs/20   — 20-cartoon pack
- *   /packs/30   — 30-cartoon pack
- *   /packs/50   — 50-cartoon pack
+ *   /cartoon    — single cartoon, $20
+ *   /packs/10   — 10-cartoon pack, $150
+ *   /packs/50   — 50-cartoon pack, $500
  *   /membership — membership offer
+ *   /pricing    — the price list
+ *   /checkout   — spend credits on the selected cartoons
+ *   /signin     — account + plan purchase
  *   /contact    — contact details
  *
- * Deliberately self-contained: the demo renders outside the ISHA Systems
- * chrome (no header/footer/nav/theme) with its own layout, typography, colors,
- * and fonts. All CSS lives in the scoped <style> tag below and every selector
- * is prefixed with `.ni-root`; the Google Fonts <link> is injected on mount
- * and removed on unmount — so other pages are never affected.
- *
- * Frontend-only demo: no checkout, Stripe, accounts, uploads, signup,
- * referral tracking, or downloadable image generation. Noindex is applied via
- * seo.ts (applyNearInsanityPreviewSeo).
+ * Deliberately self-contained: these pages render inside the v2 header and
+ * footer but carry their own scoped layout, typography, colors, and fonts. All
+ * CSS lives in the scoped <style> tag below and every selector is prefixed with
+ * `.ni-root`; the Google Fonts <link> is injected on mount and removed on
+ * unmount — so other pages are never affected.
  */
 
 /** Shows a confirmation after returning from Stripe Checkout. */
@@ -79,10 +74,7 @@ function renderPage(route: string) {
   if (route === 'pricing') return <PricingPage />;
   if (route === 'signin') return <SigninPage />;
   if (route === 'contact') return <ContactPage />;
-  if (
-    route === 'membership' ||
-    route.startsWith('packs/')
-  ) {
+  if (route === 'cartoon' || route === 'membership' || route.startsWith('packs/')) {
     return <OfferPage route={route} />;
   }
   return <HomePage />;

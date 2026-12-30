@@ -16,3 +16,39 @@ services:
       - ./backend/staticfiles:/app/staticfiles
     environment:
       DJANGO_DEBUG: "1"
+      # The Stripe CLI container posts to http://backend:8000, so Django sees
+      # Host: backend:8000 and would otherwise reject it as a DisallowedHost.
+      DJANGO_ALLOWED_HOSTS: "localhost,127.0.0.1,backend"
+
+  # Stripe CLI: forwards webhook events to the backend so a test purchase
+  # actually grants credits.
+  #
+  # Local development only. In production Stripe calls the public URL
+  # directly, so this service is deliberately absent from the prod compose —
+  # running it there would open a second, unmanaged webhook path.
+  #
+  # The signing secret the CLI uses must match STRIPE_WEBHOOK_SECRET in
+  # backend/.env. It is stable for an account, so it only needs setting once
+  # (and again if you switch Stripe accounts). Run
+  #   docker compose ... exec stripe listen --print-secret
+  # to read the value the container is using.
+  stripe:
+    build:
+      context: .
+      dockerfile: docker/stripe-cli.Dockerfile
+    container_name: nearinsanity-stripe
+    command:
+      - listen
+      # The two events the webhook view acts on. Listing them explicitly keeps
+      # the log readable; newer CLI versions require a filter of some kind.
+      - --events=checkout.session.completed,checkout.session.async_payment_succeeded
+      # Resolve the backend by its compose service name, not localhost: inside
+      # this container "localhost" is the CLI container itself.
+      - --forward-to=http://backend:8000/api/v1/stripe/webhook/
+    env_file:
+      - ./backend/.env
+    depends_on:
+      - backend
+    restart: unless-stopped
+    networks:
+      - nearinsanity-network

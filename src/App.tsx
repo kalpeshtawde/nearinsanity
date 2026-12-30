@@ -6,6 +6,7 @@ import { HomeV2 } from './pages/v2/HomeV2';
 import { LegalPage } from './pages/v2/legal';
 import { AuthProvider } from './pages/auth';
 import { SelectionProvider } from './pages/selection';
+import { PACK_PRICING } from './pages/cartoon-data';
 
 /** Parse the current pathname into a storefront route key. */
 function parseRouteFromPath(): string {
@@ -20,7 +21,14 @@ function parseRouteFromPath(): string {
   if (path === '/blog') return 'blog';
   if (path === '/privacy') return 'privacy';
   if (path.startsWith('/blog/')) return path.slice(1); // 'blog/<slug>'
-  if (path.startsWith('/packs/')) return path.slice(1); // 'packs/10'
+  if (path === '/cartoon') return 'cartoon';
+  if (path.startsWith('/packs/')) {
+    // Only packs we still sell get a page; retired sizes go to the price list
+    // rather than rendering some other offer under the wrong heading.
+    const size = Number(path.slice('/packs/'.length));
+    if (size > 1 && PACK_PRICING[size]) return path.slice(1);
+    return 'pricing';
+  }
   if (path === '/membership') return 'membership';
   return 'v2';
 }

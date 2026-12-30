@@ -36,6 +36,23 @@ ALLOWED_HOSTS = [
 # Where the React frontend runs in development (for CORS).
 FRONTEND_ORIGIN = os.environ.get("FRONTEND_ORIGIN", "http://localhost:5178")
 
+# Origins allowed to send CSRF-protected POSTs — the Django admin login and the
+# admin's own forms. Django compares the browser's Origin header against the
+# request Host; behind a proxy those differ (the Host header can lose its port),
+# so every origin the admin is reachable from has to be listed here.
+# Override with a comma-separated DJANGO_CSRF_TRUSTED_ORIGINS.
+_csrf_origins = [FRONTEND_ORIGIN]
+if DEBUG:
+    # Local nginx front end (docker-compose.prod.yml maps it to 8087).
+    _csrf_origins += ["http://localhost:8087", "http://127.0.0.1:8087"]
+CSRF_TRUSTED_ORIGINS = [
+    origin.strip()
+    for origin in os.environ.get(
+        "DJANGO_CSRF_TRUSTED_ORIGINS", ",".join(_csrf_origins)
+    ).split(",")
+    if origin.strip()
+]
+
 
 # Application definition
 
@@ -206,16 +223,9 @@ REST_FRAMEWORK = {
 }
 
 
-# Stripe — price IDs per plan (low → high: 10, 20, 30, 50 packs, then
-# membership). Payments are not wired up yet; these are ready for the
-# checkout-session integration.
-STRIPE_PRICE_IDS = {
-    10: os.environ.get("STRIPE_PRICE_10", ""),
-    20: os.environ.get("STRIPE_PRICE_20", ""),
-    30: os.environ.get("STRIPE_PRICE_30", ""),
-    50: os.environ.get("STRIPE_PRICE_50", ""),
-    "membership": os.environ.get("STRIPE_PRICE_MEMBERSHIP", ""),
-}
+# Stripe. Prices are built inline from gallery/plans.py (price_data) rather than
+# pre-created Price IDs, so the amount Stripe charges is always the amount the
+# site advertises — there is no second place to update a price.
 STRIPE_SECRET_KEY = os.environ.get("STRIPE_SECRET_KEY", "")
 STRIPE_WEBHOOK_SECRET = os.environ.get("STRIPE_WEBHOOK_SECRET", "")
 
@@ -232,6 +242,5 @@ if not DEBUG:
     # Allow session/cookie use over HTTPS and CSRF from the frontend origin.
     SESSION_COOKIE_SECURE = True
     CSRF_COOKIE_SECURE = True
-    CSRF_TRUSTED_ORIGINS = [FRONTEND_ORIGIN]
     SECURE_REFERRER_POLICY = "same-origin"
     X_FRAME_OPTIONS = "DENY"

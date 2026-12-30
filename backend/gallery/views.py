@@ -207,7 +207,7 @@ class SubscribeView(APIView):
             subscription = Subscription.objects.create(
                 user=request.user,
                 plan_size=plan["size"],
-                amount=plan["total_with_engraving"],
+                amount=plan["price"],
                 credits_granted=plan["credits"],
             )
             account.balance += plan["credits"]
@@ -255,7 +255,7 @@ class CheckoutView(APIView):
             account, _ = CreditAccount.objects.select_for_update().get_or_create(
                 user=request.user
             )
-            cost, _plan_size = checkout_cost(count, engraving)
+            cost = checkout_cost(count)
             if account.balance < cost:
                 return Response(
                     {
@@ -330,12 +330,7 @@ class StripeCheckoutSessionView(APIView):
         serializer = SubscribeSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         plan_size = serializer.validated_data["plan_size"]
-        price_id = settings.STRIPE_PRICE_IDS.get(plan_size)
-        if not price_id:
-            return Response(
-                {"detail": f"No Stripe price configured for the {plan_size}-pack."},
-                status=400,
-            )
+        plan = PLANS[plan_size]
 
         client = stripe.StripeClient(settings.STRIPE_SECRET_KEY)
         # Tag the session so checkout flows are identifiable in the Dashboard.
@@ -346,7 +341,16 @@ class StripeCheckoutSessionView(APIView):
             session = client.checkout.sessions.create(
                 {
                     "mode": "payment",
-                    "line_items": [{"price": price_id, "quantity": 1}],
+                    "line_items": [
+                        {
+                            "quantity": 1,
+                            "price_data": {
+                                "currency": "usd",
+                                "unit_amount": int(plan["price"] * 100),
+                                "product_data": {"name": plan["name"]},
+                            },
+                        }
+                    ],
                     "customer_email": request.user.email or None,
                     "client_reference_id": str(request.user.id),
                     "metadata": {

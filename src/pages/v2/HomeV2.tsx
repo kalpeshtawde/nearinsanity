@@ -3,7 +3,6 @@ import {
   useMemo,
   useRef,
   useState,
-  type CSSProperties,
   type FormEvent,
   type KeyboardEvent as ReactKeyboardEvent,
 } from 'react';
@@ -23,9 +22,9 @@ import { BLOG_POSTS } from './blog-data';
 import {
   CAMPAIGNS,
   CATEGORIES,
+  CONTACT,
   FAQS,
   GALLERY_TABS,
-  SAMPLE_CAPTIONS,
   STATS,
   V2_CARTOONS,
   type GalleryTab,
@@ -88,9 +87,8 @@ function Hero({
   items: V2Cartoon[];
   onOpen: (cartoon: V2Cartoon) => void;
 }) {
-  const main = items[0] ?? V2_CARTOONS[1];
-  const secondary = items[1] ?? V2_CARTOONS[0];
-  const third = items[2] ?? V2_CARTOONS[3];
+  const secondary = items[0] ?? V2_CARTOONS[0];
+  const third = items[1] ?? V2_CARTOONS[3];
 
   return (
     <section className="ni2-hero" id="top">
@@ -123,19 +121,19 @@ function Hero({
           </Reveal>
           <Reveal delay={170}>
             <p className="ni2-hero__lead">
-              Hand-drawn single-panel cartoons for social posts, email
-              newsletters, ads, and websites — with your website engraved on the
-              artwork. New panel every Friday.
+              Hand-drawn single-panel cartoons with your website engraved on the
+              artwork. Post one and every share carries your address. $20 a
+              cartoon — the engraving and the commercial license are included.
             </p>
           </Reveal>
           <Reveal delay={250}>
             <div className="ni2-hero__actions">
-              <a className="ni2-btn ni2-btn--lime ni2-btn--lg" href="/gallery">
-                Browse cartoons
+              <a className="ni2-btn ni2-btn--lime ni2-btn--lg" href="/cartoon">
+                Get a cartoon — $20
                 <Icon name="arrowRight" size={19} />
               </a>
-              <a className="ni2-btn ni2-btn--ghost ni2-btn--lg" href="#business">
-                Business packs
+              <a className="ni2-btn ni2-btn--ghost ni2-btn--lg" href="/gallery">
+                Browse all cartoons
                 <Icon name="arrowUpRight" size={18} />
               </a>
             </div>
@@ -149,7 +147,7 @@ function Hero({
                 <Icon name="shield" size={15} /> Commercial license
               </li>
               <li>
-                <Icon name="tag" size={15} /> URL engraved
+                <Icon name="tag" size={15} /> Your URL engraved
               </li>
             </ul>
           </Reveal>
@@ -157,15 +155,12 @@ function Hero({
 
         <div className="ni2-hero__art">
           <div className="ni2-hero__grid">
-            <button
-              type="button"
-              className="ni2-hero__panel ni2-hero__panel--main"
-              onClick={() => onOpen(main)}
-              aria-label={`Open ${main.title}`}
-            >
-              <img src={main.src} alt={main.alt} />
-              <span className="ni2-hero__plaque">yourbrand.com</span>
-            </button>
+            <div className="ni2-hero__panel ni2-hero__panel--main">
+              <img
+                src="/art/engrave/engrave-acmecoffee.png"
+                alt="A Bob Johnson cartoon in a wooden frame, with acmecoffee.com engraved on the plaque at the bottom."
+              />
+            </div>
             <button
               type="button"
               className="ni2-hero__panel"
@@ -183,6 +178,11 @@ function Hero({
               <img src={third.src} alt={third.alt} />
             </button>
           </div>
+          <p className="ni2-hero__engraved">
+            <Icon name="check" size={14} strokeWidth={3} />
+            That plaque is the product: Acme Coffee&rsquo;s website, drawn into
+            the artwork.
+          </p>
         </div>
       </div>
     </section>
@@ -532,47 +532,23 @@ function Gallery({
 /* ------------------------------------------------------------------ */
 
 function CaptionContest() {
-  const [caption, setCaption] = useState('');
-  const [status, setStatus] = useState<'idle' | 'error' | 'done'>('idle');
-  const [votes, setVotes] = useState(() => SAMPLE_CAPTIONS.map((c) => c.votes));
-  const [voted, setVoted] = useState<number | null>(null);
-
-  const submit = (e: FormEvent) => {
-    e.preventDefault();
-    if (caption.trim().length < 5) {
-      setStatus('error');
-      return;
-    }
-    setStatus('done');
-  };
-
-  const vote = (index: number) => {
-    if (voted === index) return;
-    setVotes((prev) =>
-      prev.map((count, i) => {
-        if (i === index) return count + 1;
-        if (i === voted) return Math.max(0, count - 1);
-        return count;
-      }),
-    );
-    setVoted(index);
-  };
+  const panel = V2_CARTOONS[0];
+  const mailto = `mailto:${CONTACT.email}?subject=${encodeURIComponent(
+    'Caption contest entry',
+  )}`;
 
   return (
     <section className="ni2-section ni2-contest" id="contest">
       <div className="ni2-shell ni2-contest__grid">
         <Reveal className="ni2-contest__art">
           <div className="ni2-comic">
-            <span className="ni2-comic__label">Captionless panel #014</span>
+            <span className="ni2-comic__label">This week&rsquo;s panel</span>
             <span className="ni2-comic__art">
               <img
-                src={V2_CARTOONS[0].src}
-                alt={V2_CARTOONS[0].alt ?? 'Captionless cartoon panel'}
+                src={panel.src}
+                alt={panel.alt ?? 'Cartoon panel'}
                 loading="lazy"
               />
-              <span className="ni2-comic__bubble" aria-hidden="true">
-                ?
-              </span>
             </span>
             <span className="ni2-comic__hint">
               Bob draws it. You write the punchline.
@@ -589,96 +565,13 @@ function CaptionContest() {
               </>
             }
             tone="cream"
-            blurb="A new captionless panel every Wednesday. Best line gets printed under Bob’s next cartoon — and bragging rights forever."
+            blurb="A new panel every Wednesday. Email Bob your line — the best one gets printed under his next cartoon."
           />
 
-          {status === 'done' ? (
-            <div className="ni2-success" role="status">
-              <span className="ni2-success__check">
-                <Icon name="check" size={26} strokeWidth={2.6} />
-              </span>
-              <div>
-                <h3>You’re in the running.</h3>
-                <p>
-                  “{caption.trim()}” is on the board. Bob reads every entry
-                  before Friday’s drop.
-                </p>
-                <button
-                  type="button"
-                  className="ni2-btn ni2-btn--ghost ni2-btn--sm"
-                  onClick={() => {
-                    setCaption('');
-                    setStatus('idle');
-                  }}
-                >
-                  Submit another
-                </button>
-              </div>
-              <span className="ni2-success__burst" aria-hidden="true">
-                {Array.from({ length: 10 }).map((_, i) => (
-                  <i key={i} style={{ '--i': i } as CSSProperties} />
-                ))}
-              </span>
-            </div>
-          ) : (
-            <form className="ni2-caption-form" onSubmit={submit}>
-              <label htmlFor="ni2-caption">Your caption</label>
-              <textarea
-                id="ni2-caption"
-                value={caption}
-                maxLength={140}
-                rows={3}
-                placeholder="“This meeting could have been a nap.”"
-                onChange={(e) => {
-                  setCaption(e.target.value);
-                  if (status === 'error') setStatus('idle');
-                }}
-                aria-invalid={status === 'error'}
-                aria-describedby={status === 'error' ? 'ni2-caption-error' : undefined}
-              />
-              <div className="ni2-caption-form__row">
-                <span className="ni2-caption-form__count">
-                  {caption.length}/140
-                </span>
-                <button type="submit" className="ni2-btn ni2-btn--lime">
-                  Enter the contest
-                  <Icon name="arrowRight" size={18} />
-                </button>
-              </div>
-              {status === 'error' && (
-                <p className="ni2-caption-form__error" id="ni2-caption-error" role="alert">
-                  Give us at least a few words — make it hurt (nicely).
-                </p>
-              )}
-              <p className="ni2-caption-form__fine">
-                Preview contest. Entries stay on this device for now.
-              </p>
-            </form>
-          )}
-
-          <div className="ni2-entries">
-            <h3>This week’s entries</h3>
-            <ul>
-              {SAMPLE_CAPTIONS.map((entry, i) => (
-                <li key={entry.author}>
-                  <div>
-                    <p>“{entry.text.replace(/^“|”$/g, '')}”</p>
-                    <span>— {entry.author}</span>
-                  </div>
-                  <button
-                    type="button"
-                    className={`ni2-vote${voted === i ? ' is-on' : ''}`}
-                    onClick={() => vote(i)}
-                    aria-pressed={voted === i}
-                    aria-label={`Vote for ${entry.author}’s caption`}
-                  >
-                    <Icon name="heart" size={15} />
-                    {votes[i]}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </div>
+          <a className="ni2-btn ni2-btn--lime" href={mailto}>
+            Email Bob your caption
+            <Icon name="send" size={17} />
+          </a>
         </Reveal>
       </div>
     </section>
@@ -913,9 +806,9 @@ function Business() {
 
           <div className="ni2-biz__prices">
             <div>
-              <span>From</span>
-              <strong>$1</strong>
-              <span>per cartoon</span>
+              <span>Price</span>
+              <strong>$20</strong>
+              <span>a cartoon</span>
             </div>
             <div>
               <span>License</span>
@@ -925,13 +818,13 @@ function Business() {
             <div>
               <span>Your URL</span>
               <strong>Engraved</strong>
-              <span>on the plaque</span>
+              <span>included</span>
             </div>
           </div>
 
           <div className="ni2-biz__actions">
-            <a className="ni2-btn ni2-btn--ink" href="/pricing">
-              See business pricing
+            <a className="ni2-btn ni2-btn--ink" href="/cartoon">
+              Get a cartoon — $20
               <Icon name="arrowRight" size={18} />
             </a>
             <a className="ni2-btn ni2-btn--outline" href="/contact">
@@ -1235,16 +1128,16 @@ function Blog() {
 
 function Newsletter() {
   const [email, setEmail] = useState('');
-  const [status, setStatus] = useState<'idle' | 'error' | 'done'>('idle');
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
     const value = email.trim();
-    if (!value.includes('@') || !value.includes('.')) {
-      setStatus('error');
-      return;
-    }
-    setStatus('done');
+    if (!value) return;
+    const subject = encodeURIComponent('Add me to the Friday cartoon');
+    const body = encodeURIComponent(
+      `Please add ${value} to the Friday cartoon list.`,
+    );
+    window.location.href = `mailto:${CONTACT.email}?subject=${subject}&body=${body}`;
   };
 
   return (
@@ -1259,66 +1152,35 @@ function Newsletter() {
           </h2>
           <p>
             One new cartoon, one terrible pun, and the occasional
-            behind-the-scenes sketch. Every Friday, straight from Bob’s desk.
+            behind-the-scenes sketch. Every Friday, straight from Bob&rsquo;s desk.
           </p>
           <div className="ni2-news__proof">
             <Icon name="mail" size={16} />
-            No spam. Unsubscribe anytime.
+            Free. Unsubscribe any time.
           </div>
         </Reveal>
 
         <Reveal delay={110} className="ni2-news__formwrap">
-          {status === 'done' ? (
-            <div className="ni2-news__done" role="status">
-              <span className="ni2-success__check">
-                <Icon name="check" size={24} strokeWidth={2.6} />
-              </span>
-              <div>
-                <h3>You’re on the list.</h3>
-                <p>
-                  First dose lands Friday. Until then, the{' '}
-                  <button
-                    type="button"
-                    className="ni2-link-inline"
-                    onClick={() => scrollToId('daily')}
-                  >
-                    cartoon of the day
-                  </button>{' '}
-                  is a good place to start.
-                </p>
-              </div>
+          <form className="ni2-news__form" onSubmit={submit} noValidate>
+            <label htmlFor="ni2-news-email">Email address</label>
+            <div className="ni2-news__row">
+              <input
+                id="ni2-news-email"
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="you@yourbusiness.com"
+              />
+              <button type="submit" className="ni2-btn ni2-btn--ink">
+                Sign me up
+                <Icon name="send" size={17} />
+              </button>
             </div>
-          ) : (
-            <form className="ni2-news__form" onSubmit={submit} noValidate>
-              <label htmlFor="ni2-news-email">Email address</label>
-              <div className="ni2-news__row">
-                <input
-                  id="ni2-news-email"
-                  type="email"
-                  value={email}
-                  onChange={(e) => {
-                    setEmail(e.target.value);
-                    if (status === 'error') setStatus('idle');
-                  }}
-                  placeholder="you@yourbusiness.com"
-                  aria-invalid={status === 'error'}
-                  aria-describedby={status === 'error' ? 'ni2-news-error' : undefined}
-                />
-                <button type="submit" className="ni2-btn ni2-btn--ink">
-                  Sign me up
-                  <Icon name="send" size={17} />
-                </button>
-              </div>
-              {status === 'error' && (
-                <p className="ni2-news__error" id="ni2-news-error" role="alert">
-                  That email looks a little too absurd. Try again?
-                </p>
-              )}
-              <p className="ni2-news__fine">
-                Preview form — not connected to an email provider yet.
-              </p>
-            </form>
-          )}
+            <p className="ni2-news__fine">
+              This opens your email app with the request ready to send. Bob adds
+              you by hand.
+            </p>
+          </form>
         </Reveal>
       </div>
       <span className="ni2-news__sticker" aria-hidden="true">

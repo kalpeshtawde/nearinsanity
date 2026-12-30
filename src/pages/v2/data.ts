@@ -299,7 +299,7 @@ export const FAQS: Faq[] = [
   },
   {
     q: 'Can you put my website on the artwork?',
-    a: 'That’s the signature move. Bob engraves your web address on the wooden plaque inside the cartoon, priced per cartoon by pack tier. Send your URL when you order.',
+    a: 'That’s the signature move, and it is included in the price. Bob engraves your web address on the wooden plaque inside the cartoon. Send your URL when you order.',
   },
   {
     q: 'What do I actually receive?',
@@ -318,7 +318,7 @@ export const FAQS: Faq[] = [
 export const STATS = [
   { value: '50+', label: 'cartoons in the catalog' },
   { value: 'Fri', label: 'new panel every week' },
-  { value: '$1', label: 'per cartoon in packs' },
+  { value: '$20', label: 'a cartoon, engraved' },
   { value: '24/7', label: 'commercial license' },
 ];
 

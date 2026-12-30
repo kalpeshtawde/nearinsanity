@@ -2,9 +2,10 @@ from io import BytesIO
 from types import SimpleNamespace
 from unittest.mock import patch
 
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.test import TestCase, override_settings
+from django.test import Client, TestCase, override_settings
 from django.urls import reverse
 from PIL import Image
 from rest_framework.test import APIClient
@@ -167,10 +168,10 @@ class AccountCreditApiTests(TestCase):
         self.auth(token)
         resp = self.client.post(reverse("subscribe"), {"plan_size": 10}, format="json")
         self.assertEqual(resp.status_code, 201)
-        # Credits are dollars: the $110 plan grants 110 credits.
-        self.assertEqual(resp.data["credits"], 110)
+        # One credit per cartoon: the 10-cartoon pack grants 10 credits.
+        self.assertEqual(resp.data["credits"], 10)
         me = self.client.get(reverse("me"))
-        self.assertEqual(me.data["credits"], 110)
+        self.assertEqual(me.data["credits"], 10)
 
     def test_subscribe_unknown_plan_rejected(self):
         token = self.register().data["token"]
@@ -194,14 +195,14 @@ class AccountCreditApiTests(TestCase):
         )
         self.assertEqual(resp.status_code, 201)
         self.assertEqual(resp.data["order"]["engraved_url"], "acme.com")
-        # 3 images at the 10-pack tier: 3 x ($1 + $10) = $33 = 33 credits.
-        self.assertEqual(resp.data["credits"], 110 - 33)
-        self.assertEqual(resp.data["order"]["credits_used"], 33)
+        # One credit per cartoon — the engraving is included in the price.
+        self.assertEqual(resp.data["credits"], 10 - 3)
+        self.assertEqual(resp.data["order"]["credits_used"], 3)
         self.assertEqual(resp.data["order"]["image_count"], 3)
         self.assertEqual(len(resp.data["order"]["items"]), 3)
         self.assertTrue(resp.data["order"]["engraving"])
 
-    def test_checkout_two_engraved_images_costs_22_credits(self):
+    def test_checkout_two_engraved_images_cost_two_credits(self):
         token = self.register().data["token"]
         self.auth(token)
         self.client.post(reverse("subscribe"), {"plan_size": 10}, format="json")
@@ -216,15 +217,15 @@ class AccountCreditApiTests(TestCase):
             format="json",
         )
         self.assertEqual(resp.status_code, 201)
-        self.assertEqual(resp.data["order"]["credits_used"], 22)
-        self.assertEqual(resp.data["credits"], 88)
+        self.assertEqual(resp.data["order"]["credits_used"], 2)
+        self.assertEqual(resp.data["credits"], 8)
 
-    def test_checkout_prices_by_selection_size_not_purchased_plan(self):
+    def test_checkout_costs_one_credit_per_image_whatever_the_plan(self):
         token = self.register().data["token"]
         self.auth(token)
-        # Buying a 20-pack must not change the per-image rate for a 2-image order.
-        sub = self.client.post(reverse("subscribe"), {"plan_size": 20}, format="json")
-        self.assertEqual(sub.data["credits"], 420)
+        # A big pack grants more credits; it does not change the per-image rate.
+        sub = self.client.post(reverse("subscribe"), {"plan_size": 50}, format="json")
+        self.assertEqual(sub.data["credits"], 50)
 
         resp = self.client.post(
             reverse("checkout"),
@@ -236,20 +237,17 @@ class AccountCreditApiTests(TestCase):
             format="json",
         )
         self.assertEqual(resp.status_code, 201)
-        # 2 images -> 10-pack tier: 2 x ($1 + $10) = $22 = 22 credits.
-        self.assertEqual(resp.data["order"]["credits_used"], 22)
-        self.assertEqual(resp.data["credits"], 398)
+        # Two images cost two credits, whatever pack the credits came from.
+        self.assertEqual(resp.data["order"]["credits_used"], 2)
+        self.assertEqual(resp.data["credits"], 48)
 
-    def test_checkout_cost_follows_selection_tiers(self):
+    def test_checkout_cost_is_one_credit_per_cartoon(self):
         from .plans import checkout_cost
 
-        self.assertEqual(checkout_cost(1, True), (11, 10))
-        self.assertEqual(checkout_cost(2, True), (22, 10))
-        self.assertEqual(checkout_cost(10, True), (110, 10))
-        self.assertEqual(checkout_cost(11, True), (231, 20))
-        self.assertEqual(checkout_cost(21, True), (651, 30))
-        self.assertEqual(checkout_cost(31, True), (1581, 50))
-        self.assertEqual(checkout_cost(11, False), (11, 20))
+        self.assertEqual(checkout_cost(1), 1)
+        self.assertEqual(checkout_cost(2), 2)
+        self.assertEqual(checkout_cost(10), 10)
+        self.assertEqual(checkout_cost(50), 50)
 
     def test_checkout_requires_url_when_engraving(self):
         token = self.register().data["token"]
@@ -279,7 +277,7 @@ class AccountCreditApiTests(TestCase):
         )
         self.assertEqual(resp.status_code, 201)
         self.assertEqual(resp.data["order"]["credits_used"], 3)
-        self.assertEqual(resp.data["credits"], 107)
+        self.assertEqual(resp.data["credits"], 7)
 
     def test_checkout_insufficient_credits(self):
         token = self.register().data["token"]
@@ -334,7 +332,7 @@ class StripeApiTests(TestCase):
         self.assertEqual(resp.status_code, 200)
         self.assertFalse(resp.data["stripe_enabled"])
 
-    @override_settings(STRIPE_SECRET_KEY="", STRIPE_PRICE_IDS={})
+    @override_settings(STRIPE_SECRET_KEY="")
     def test_checkout_session_requires_stripe_config(self):
         resp = self.client.post(
             reverse("stripe-checkout-session"), {"plan_size": 10}, format="json"
@@ -343,7 +341,6 @@ class StripeApiTests(TestCase):
 
     @override_settings(
         STRIPE_SECRET_KEY="sk_test_dummy",
-        STRIPE_PRICE_IDS={10: "price_dummy"},
         FRONTEND_URL="http://localhost:5178",
     )
     @patch("gallery.views.stripe.StripeClient")
@@ -359,7 +356,15 @@ class StripeApiTests(TestCase):
         params = client_cls.return_value.checkout.sessions.create.call_args.args[0]
         self.assertEqual(params["metadata"]["plan_size"], "10")
         self.assertEqual(params["metadata"]["user_id"], str(self.user.id))
-        self.assertEqual(params["line_items"][0]["price"], "price_dummy")
+        # The charged amount is built from PLANS, so it cannot drift from the
+        # advertised price.
+        line_item = params["line_items"][0]
+        self.assertEqual(line_item["price_data"]["unit_amount"], 15000)
+        self.assertEqual(line_item["price_data"]["currency"], "usd")
+        self.assertEqual(
+            line_item["price_data"]["product_data"]["name"],
+            "10-Cartoon Starter Pack",
+        )
         self.assertNotIn("payment_method_types", params)
         self.assertTrue(params["integration_identifier"].startswith("nearinsanity-"))
 
@@ -398,7 +403,7 @@ class StripeApiTests(TestCase):
                 "data": {
                     "object": {
                         "id": "cs_test_obj",
-                        "amount_total": 11000,
+                        "amount_total": 15000,
                         "payment_status": "paid",
                         "metadata": {
                             "plan_size": "10",
@@ -416,7 +421,7 @@ class StripeApiTests(TestCase):
         )
         self.assertEqual(resp.status_code, 200)
         self.user.credit_account.refresh_from_db()
-        self.assertEqual(self.user.credit_account.balance, 110)
+        self.assertEqual(self.user.credit_account.balance, 10)
 
     @override_settings(STRIPE_WEBHOOK_SECRET="whsec_test")
     @patch("gallery.views.stripe.Webhook.construct_event")
@@ -426,7 +431,7 @@ class StripeApiTests(TestCase):
             "data": {
                 "object": {
                     "id": "cs_test_abc",
-                    "amount_total": 11000,
+                    "amount_total": 15000,
                     "payment_status": "paid",
                     "metadata": {
                         "plan_size": "10",
@@ -446,7 +451,7 @@ class StripeApiTests(TestCase):
         self.assertEqual(first.status_code, 200)
 
         self.user.credit_account.refresh_from_db()
-        self.assertEqual(self.user.credit_account.balance, 110)
+        self.assertEqual(self.user.credit_account.balance, 10)
         self.assertEqual(self.user.credit_account.tier, 10)
 
         # Duplicate delivery (Stripe retries) must not double-grant.
@@ -458,7 +463,7 @@ class StripeApiTests(TestCase):
         )
         self.assertEqual(second.status_code, 200)
         self.user.credit_account.refresh_from_db()
-        self.assertEqual(self.user.credit_account.balance, 110)
+        self.assertEqual(self.user.credit_account.balance, 10)
 
 
 class HomepageGalleryTests(TestCase):
@@ -601,8 +606,8 @@ class StatsApiTests(TestCase):
         Subscription.objects.create(
             user=self.customer,
             plan_size=10,
-            amount=110,
-            credits_granted=110,
+            amount=150,
+            credits_granted=10,
         )
 
     def test_staff_can_read_counts(self):
@@ -622,3 +627,52 @@ class StatsApiTests(TestCase):
 
     def test_anonymous_is_unauthorized(self):
         self.assertEqual(APIClient().get(reverse("stats")).status_code, 401)
+
+
+class AdminCsrfTests(TestCase):
+    """The Django admin has to work when it is reached through a proxy.
+
+    Behind nginx the browser's Origin header keeps the front-end port while the
+    proxied Host header may not, so Django's CSRF check compares two different
+    strings. Every origin the admin is served from must be trusted, or the
+    login page fails with "CSRF verification failed".
+    """
+
+    def _csrf_token(self, client: Client, host: str) -> str:
+        page = client.get("/admin/login/", HTTP_HOST=host)
+        return page.cookies["csrftoken"].value
+
+    def test_admin_login_accepts_a_trusted_proxy_origin(self):
+        origin = settings.CSRF_TRUSTED_ORIGINS[0]
+        client = Client(enforce_csrf_checks=True)
+        token = self._csrf_token(client, "localhost")
+        resp = client.post(
+            "/admin/login/",
+            {
+                "username": "nobody@example.com",
+                "password": "wrong-password",
+                "csrfmiddlewaretoken": token,
+                "next": "/admin/",
+            },
+            HTTP_HOST="localhost",
+            HTTP_ORIGIN=origin,
+        )
+        self.assertEqual(resp.status_code, 200)
+        self.assertNotIn(b"CSRF verification failed", resp.content)
+
+    def test_admin_login_still_rejects_an_untrusted_origin(self):
+        client = Client(enforce_csrf_checks=True)
+        token = self._csrf_token(client, "localhost")
+        resp = client.post(
+            "/admin/login/",
+            {
+                "username": "nobody@example.com",
+                "password": "wrong-password",
+                "csrfmiddlewaretoken": token,
+                "next": "/admin/",
+            },
+            HTTP_HOST="localhost",
+            HTTP_ORIGIN="http://attacker.example",
+        )
+        self.assertEqual(resp.status_code, 403)
+        self.assertIn(b"CSRF verification failed", resp.content)

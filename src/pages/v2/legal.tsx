@@ -418,7 +418,7 @@ const REFUNDS: PolicySection[] = [
         items: [
           'Refunds go back to the original payment method.',
           'The credits from the refunded pack are removed from your account.',
-          'Partially used packs are refunded for the unused remainder: buy 20 credits, spend 4, and within 14 days we can refund the price of the other 16.',
+          'Partially used packs are refunded for the unused remainder: buy a 10-pack, use 4 credits, and within 14 days we can refund the price of the other 6.',
         ],
       },
       {
@@ -428,18 +428,22 @@ const REFUNDS: PolicySection[] = [
     ],
   },
   {
-    id: 'downloaded-cartoons',
+    id: 'keep-the-cartoons',
     number: 15,
-    title: 'Downloaded cartoons are final sale',
-    short: 'Downloaded cartoons',
+    title: 'The keep-the-cartoons guarantee',
+    short: 'Keep-the-cartoons guarantee',
     blocks: [
       {
         t: 'p',
-        text: 'Once a cartoon has been downloaded, it cannot be returned, so that credit is non-refundable. This is the same rule shops apply to opened software, and it is what lets us keep packs at $1 a cartoon.',
+        text: 'If your next post using a Near Insanity cartoon does not get more comments than your usual stock photo, email Bob within 30 days and he will refund that order in full. You keep the cartoons and you keep the license to use them.',
       },
       {
         t: 'p',
-        text: 'The exceptions are in the next section. If we got something wrong, we fix it or refund it — whether or not the file was downloaded.',
+        text: 'This is the one case where a downloaded cartoon is refunded. It sits on top of the 14-day guarantee on unused credits, not instead of it.',
+      },
+      {
+        t: 'p',
+        text: 'Refunds go back to the original payment method, usually within 5–10 business days. If we got something wrong with a file, we fix it or refund it whether or not it was downloaded — see the next section.',
       },
     ],
   },
@@ -468,16 +472,16 @@ const REFUNDS: PolicySection[] = [
   {
     id: 'engraving',
     number: 17,
-    title: 'The engraving add-on',
+    title: 'The engraving is included',
     short: 'Engraving add-on',
     blocks: [
       {
         t: 'p',
-        text: 'We engrave exactly the address you type at checkout, so check it before you pay. If we print something different from what you entered, we will redo it free — or refund the engraving fee if you would rather have the plain version.',
+        text: 'Engraving your website on the artwork is part of the price — there is no add-on to buy. We engrave exactly the address you type at checkout, so check it before you pay. If we print something different from what you entered, we will redo it free.',
       },
       {
         t: 'p',
-        text: 'If you spot a typo in the address you entered, tell us within 7 days of the order and we will re-engrave it once at no charge. After that, re-engraving is charged at the same per-cartoon rate as the original order.',
+        text: 'If you spot a typo in the address you entered, tell us within 7 days of the order and we will re-engrave it once at no charge.',
       },
     ],
   },
@@ -654,7 +658,7 @@ const SUMMARY = [
   'We collect what is needed to sell you a cartoon and get it to you — nothing more.',
   'Your card details go to Stripe. They never reach our servers.',
   'No advertising trackers, no data brokers, and we never sell your information.',
-  'Unused credits are refundable for 14 days. Downloaded cartoons are final unless we got something wrong.',
+  'Unused credits are refundable for 14 days. If a cartoon does not get more comments than your usual stock photo, Bob refunds the order and you keep the cartoons.',
 ];
 
 const TOC_GROUPS = [

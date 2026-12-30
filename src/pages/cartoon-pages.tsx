@@ -17,7 +17,6 @@ import {
   THANKSGIVING_CARTOON,
   advanceResolution,
   isMissing,
-  planForCount,
   srcFor,
   type Cartoon,
   type Offer,
@@ -401,7 +400,6 @@ function isCatalogId(id: string): boolean {
 export function CheckoutPage() {
   const { selected, remove, clear } = useSelection();
   const { account, checkout } = useAuth();
-  const [engraved, setEngraved] = useState(true);
   const [url, setUrl] = useState('');
   const [urlError, setUrlError] = useState(false);
   const urlRef = useRef<HTMLInputElement>(null);
@@ -452,7 +450,7 @@ export function CheckoutPage() {
         <SectionHeading
           kicker="Checkout"
           title="Your selection is empty."
-          blurb="Pick cartoons from the gallery first — the base plan starts at 10."
+          blurb="Pick the cartoons you want from the gallery first. One cartoon is one credit."
         />
         <div className="ni-auth-actions">
           <a className="ni-btn ni-btn--primary" href="/gallery">
@@ -463,22 +461,15 @@ export function CheckoutPage() {
     );
   }
 
-  // Pricing follows the selection size (credits are dollars), not the plan
-  // the credits were bought with: 1 image -> $11 engraved.
-  const plan = planForCount(count);
-
-  // $1 per selected cartoon; engraving adds the tier rate per cartoon.
-  // Credits are dollars, so the dollar total is also the credit cost.
-  const pricing = PACK_PRICING[plan];
-  const cartoonsTotal = count * PER_CARTOON_PRICE;
-  const engravingTotal = count * pricing.engravingPerCartoon;
-  const total = engraved ? cartoonsTotal + engravingTotal : cartoonsTotal;
+  // One credit buys one cartoon, and the engraving is included in that price,
+  // so the order cost is simply the number of cartoons selected.
+  const total = count;
   const credits = account?.credits ?? 0;
   const enough = account !== null && credits >= total;
-  const urlMissing = engraved && !url.trim();
+  const urlMissing = !url.trim();
 
   const complete = async () => {
-    // The URL is only required for engraving — ask on submit rather than
+    // The URL is what gets engraved, so ask for it on submit rather than
     // arriving with a dead button and an error nobody caused.
     if (urlMissing) {
       setUrlError(true);
@@ -498,14 +489,14 @@ export function CheckoutPage() {
     try {
       const res = await checkout(
         selected.map((c) => c.id),
-        engraved,
+        true,
         url.trim(),
       );
       // Snapshot the order details before clearing the selection.
       setResult({
         ...res,
         count,
-        engraving: engraved,
+        engraving: true,
         url: url.trim(),
       });
       clear();
@@ -555,8 +546,7 @@ export function CheckoutPage() {
             {count} cartoon{count === 1 ? '' : 's'}
           </h3>
           <p className="ni-checkout-summary__sub">
-            ${PER_CARTOON_PRICE} per cartoon · URL +$
-            {pricing.engravingPerCartoon}/cartoon
+            One credit per cartoon. Engraving is included in the price.
           </p>
 
           {account ? (
@@ -565,7 +555,8 @@ export function CheckoutPage() {
                 Credits: <strong>{credits}</strong>
               </span>
               <span>
-                This order: <strong>{total}</strong> credits
+                This order: <strong>{total}</strong> credit
+                {total === 1 ? '' : 's'}
               </span>
             </div>
           ) : (
@@ -575,59 +566,30 @@ export function CheckoutPage() {
           )}
 
           <div className="ni-checkout-engrave">
-            <h4>Add your website URL?</h4>
+            <h4>Your website URL</h4>
             <p>
-              Prints your address on every cartoon — $
-              {pricing.engravingPerCartoon} per cartoon.
+              Printed on the plaque inside every cartoon. Included in the
+              price — there is no extra charge.
             </p>
-            <div
-              className="ni-mode-toggle"
-              role="radiogroup"
-              aria-label="Engraving"
-            >
-              <button
-                type="button"
-                role="radio"
-                aria-checked={engraved}
-                className={engraved ? 'is-selected' : ''}
-                onClick={() => setEngraved(true)}
-              >
-                Yes, add my URL
-              </button>
-              <button
-                type="button"
-                role="radio"
-                aria-checked={!engraved}
-                className={!engraved ? 'is-selected' : ''}
-                onClick={() => {
-                  setEngraved(false);
-                  setUrlError(false);
+            <label className="ni-checkout-url">
+              Website URL
+              <input
+                ref={urlRef}
+                type="text"
+                value={url}
+                onChange={(e) => {
+                  setUrl(e.target.value);
+                  if (e.target.value.trim()) setUrlError(false);
                 }}
-              >
-                No thanks
-              </button>
-            </div>
-            {engraved && (
-              <label className="ni-checkout-url">
-                Your website URL
-                <input
-                  ref={urlRef}
-                  type="text"
-                  value={url}
-                  onChange={(e) => {
-                    setUrl(e.target.value);
-                    if (e.target.value.trim()) setUrlError(false);
-                  }}
-                  placeholder="yourbusiness.com"
-                  autoComplete="url"
-                  aria-invalid={urlError || undefined}
-                  required
-                />
-              </label>
-            )}
+                placeholder="yourbusiness.com"
+                autoComplete="url"
+                aria-invalid={urlError || undefined}
+                required
+              />
+            </label>
             {urlError && (
               <p className="ni-auth-error" role="alert">
-                Enter the website URL to engrave, or choose “No thanks”.
+                Enter the website URL to engrave.
               </p>
             )}
           </div>
@@ -637,17 +599,19 @@ export function CheckoutPage() {
               <dt>
                 {count} cartoon{count === 1 ? '' : 's'}
               </dt>
-              <dd>${cartoonsTotal.toLocaleString()}</dd>
+              <dd>
+                {count} credit{count === 1 ? '' : 's'}
+              </dd>
             </div>
-            {engraved && (
-              <div>
-                <dt>Add your URL</dt>
-                <dd>${engravingTotal.toLocaleString()}</dd>
-              </div>
-            )}
+            <div>
+              <dt>Your website engraved</dt>
+              <dd>Included</dd>
+            </div>
             <div className="ni-checkout-summary__total">
               <dt>Total</dt>
-              <dd>${total.toLocaleString()}</dd>
+              <dd>
+                {total} credit{total === 1 ? '' : 's'}
+              </dd>
             </div>
           </dl>
 
@@ -707,7 +671,7 @@ export function CheckoutPage() {
 /* ------------------------------------------------------------------ */
 
 /** Large 2×2 showcase of all four uploaded cartoon assets. */
-function ArtShowcase() {
+function ArtShowcase({ limit = 4 }: { limit?: number }) {
   const [resolved, setResolved] = useState<Record<string, Resolution>>({});
   const [assets, setAssets] = useState<Cartoon[]>(COLLAGE_ASSETS);
 
@@ -731,8 +695,11 @@ function ArtShowcase() {
     setResolved((prev) => advanceResolution(prev, cartoon.id));
   };
   return (
-    <div className="ni-showcase" aria-hidden="true">
-      {assets.map((cartoon, i) => (
+    <div
+      className={`ni-showcase${limit === 1 ? ' ni-showcase--single' : ''}`}
+      aria-hidden="true"
+    >
+      {assets.slice(0, limit).map((cartoon, i) => (
         <a
           key={cartoon.id}
           className={`ni-showcard ni-showcard--${i + 1}`}
@@ -757,226 +724,216 @@ function ArtShowcase() {
   );
 }
 
-function tierPillLabel(o: Offer) {
-  return o.size != null ? `${o.size} Cartoons` : 'Membership';
+function offerPrice(o: Offer) {
+  return o.price ?? 0;
 }
 
-function tierPriceLine(o: Offer) {
-  return o.size != null
-    ? `$${o.basePrice} / $${o.totalWithEngraving?.toLocaleString()}`
-    : `$${o.monthlyPrice}/mo`;
+/** "cartoon" for the single, "10-cartoon pack" for packs. */
+function planNoun(plan: number) {
+  return plan === 1 ? 'cartoon' : `${plan}-cartoon pack`;
 }
 
-function stripLabel(o: Offer) {
-  return o.size != null ? `${o.size}-Pack` : `$${o.monthlyPrice}/mo Membership`;
+function creditsLabel(n: number) {
+  return `${n.toLocaleString()} credit${n === 1 ? '' : 's'}`;
 }
 
-/** Compact vertical rail of all five offers beside the main card. */
-function OfferRail({ activeKey }: { activeKey: string }) {
-  return (
-    <aside className="ni-offer-rail" aria-label="All offers">
-      {OFFERS.map((o) => {
-        const active = o.key === activeKey;
-        return (
-          <a
-            key={o.key}
-            className={`ni-offer-rail__item${active ? ' is-active' : ''}`}
-            href={o.href}
-            aria-current={active ? 'page' : undefined}
-          >
-            <span className="ni-offer-rail__line1">
-              <span className="ni-offer-rail__title">{tierPillLabel(o)}</span>
-              <span className="ni-offer-rail__price">{tierPriceLine(o)}</span>
-            </span>
-            <span className="ni-offer-rail__domain">{o.vanityDomain}</span>
-            {!active && <span className="ni-offer-rail__arrow" aria-hidden="true">→</span>}
-          </a>
-        );
-      })}
-    </aside>
-  );
+/** The one price line every surface shows: no add-ons, no second number. */
+function priceLabel(o: Offer) {
+  if (o.kind === 'membership') return `$${o.monthlyPrice}/mo`;
+  return `$${offerPrice(o).toLocaleString()}`;
 }
 
-/** The single clean 2-column offer card (zero nested boxes). */
-function OfferCard({ activeKey }: { activeKey: string }) {
-  const offer = OFFERS.find((o) => o.key === activeKey) ?? OFFERS[0];
-  // Engraving is the default, highlighted version.
-  const [engraved, setEngraved] = useState(true);
+function priceUnit(o: Offer) {
+  if (o.kind === 'membership') return 'per month';
+  if (o.kind === 'single') return 'one cartoon';
+  return `for ${o.size} cartoons`;
+}
 
-  // Membership card.
-  if (offer.size == null) {
+/** Plain-English license, repeated verbatim on every paid surface. */
+const LICENSE_LINES = [
+  'Post them on Facebook, Instagram, LinkedIn, your newsletter, or a flyer',
+  'Forever — no royalties, no attribution, no per-post fees',
+  'Full-resolution files, no watermarks, ready to download',
+];
+
+const GUARANTEE =
+  'If your next post does not get more comments than your usual stock photo, email Bob and he will refund you. Keep the cartoons.';
+
+/** The single clean offer card (zero nested boxes). */
+function OfferCard({ offer }: { offer: Offer }) {
+  if (offer.kind === 'membership') {
     return (
       <div className="ni-offer-card">
         <div className="ni-offer-card__top">
-          <span className="ni-funnel-badge">{offer.vanityDomain}</span>
+          <span className="ni-kicker">Membership</span>
           <h2 className="ni-offer-card__title">{offer.offerName}</h2>
-          <p className="ni-offer-card__desc">
-            {offer.blurb} Details are pending — benefits, billing frequency,
-            and sign-up arrive in a later phase.
-          </p>
-          <p className="ni-offer__pending">
-            Lifetime pricing and specific benefits are left open for now.
-          </p>
+          <p className="ni-offer-card__desc">{offer.blurb}</p>
         </div>
         <div className="ni-offer-card__bottom">
           <div className="ni-offer-card__pricing">
             <p className="ni-price-display">
               ${offer.monthlyPrice}<span>/month</span>
             </p>
-            <p className="ni-price-sub">Bob&rsquo;s proposed price for All-Access Membership.</p>
-            <a className="ni-btn ni-btn--primary ni-offer-card__cta" href={offer.href}>
-              Get Membership — ${offer.monthlyPrice}/mo <span aria-hidden="true">→</span>
+            <p className="ni-price-sub">Billed monthly. Cancel any time.</p>
+            <a
+              className="ni-btn ni-btn--primary ni-offer-card__cta"
+              href="/contact"
+            >
+              Ask Bob about membership <span aria-hidden="true">→</span>
             </a>
           </div>
+          <ul className="ni-license">
+            {LICENSE_LINES.map((line) => (
+              <li key={line}>{line}</li>
+            ))}
+          </ul>
         </div>
       </div>
     );
   }
 
-  const pricing = PACK_PRICING[offer.size];
-  const total = engraved ? pricing.totalWithEngraving : pricing.basePrice;
+  const size = offer.size;
+  const pricing = size != null ? PACK_PRICING[size] : null;
 
   return (
     <div className="ni-offer-card">
-      {/* Top row: heading + large 2×2 artwork showcase */}
       <div className="ni-offer-card__top">
-        <span className="ni-funnel-badge">{offer.vanityDomain}</span>
+        <span className="ni-kicker">
+          {offer.kind === 'single' ? 'One cartoon' : `${size}-cartoon pack`}
+        </span>
         <h2 className="ni-offer-card__title">{offer.offerName}</h2>
         <p className="ni-offer-card__desc">{offer.blurb}</p>
-        <ArtShowcase />
+        <ArtShowcase limit={offer.kind === 'single' ? 1 : 4} />
       </div>
 
-      {/* Bottom row: pricing & CTA alongside license checkmarks */}
       <div className="ni-offer-card__bottom">
         <div className="ni-offer-card__pricing">
-          <div className="ni-mode-toggle" role="radiogroup" aria-label="Engraving">
-            <button
-              type="button"
-              role="radio"
-              aria-checked={engraved}
-              className={engraved ? 'is-selected' : ''}
-              onClick={() => setEngraved(true)}
-            >
-              With your URL
-            </button>
-            <button
-              type="button"
-              role="radio"
-              aria-checked={!engraved}
-              className={!engraved ? 'is-selected' : ''}
-              onClick={() => setEngraved(false)}
-            >
-              Without URL
-            </button>
-          </div>
-
-          <p className="ni-price-display">${total.toLocaleString()}</p>
+          <p className="ni-price-display">${offerPrice(offer).toLocaleString()}</p>
           <p className="ni-price-sub">
-            {engraved
-              ? `$${pricing.basePrice} for ${pricing.size} cartoons + $${pricing.engravingFee.toLocaleString()} to add your URL`
-              : `$${pricing.basePrice} for ${pricing.size} cartoons`}
+            {offer.kind === 'single'
+              ? 'One cartoon, your website engraved on it, commercial license included.'
+              : pricing
+                ? `$${pricing.perCartoon.toFixed(2)} a cartoon — you save $${pricing.saving.toLocaleString()} against the single price.`
+                : ''}
           </p>
 
           <a
             className="ni-btn ni-btn--primary ni-offer-card__cta"
-            href={`/signin?plan=${offer.size}`}
+            href={`/signin?plan=${size ?? 1}`}
           >
-            Get {offer.size}-Pack — ${total.toLocaleString()}{' '}
+            Get it — ${offerPrice(offer).toLocaleString()}{' '}
             <span aria-hidden="true">→</span>
           </a>
+
+          <p className="ni-offer__guarantee">{GUARANTEE}</p>
         </div>
 
         <ul className="ni-license">
-          <li>Commercial rights for ads, social &amp; print</li>
-          <li>Instant high-res download</li>
-          <li>Pick your cartoons or use curated set</li>
+          <li>Your website engraved on the artwork</li>
+          {LICENSE_LINES.map((line) => (
+            <li key={line}>{line}</li>
+          ))}
         </ul>
       </div>
     </div>
   );
 }
 
-/** Understated strip referencing the other four funnel offers. */
-function OtherOffersStrip({ activeKey }: { activeKey: string }) {
-  const others = OFFERS.filter((o) => o.key !== activeKey);
-  return (
-    <p className="ni-other-strip">
-      Other offers:{' '}
-      {others.map((o, i) => (
-        <span key={o.key}>
-          {i > 0 && <span aria-hidden="true"> · </span>}
-          <a href={o.href}>
-            {stripLabel(o)} ({o.vanityDomain})
-          </a>
-        </span>
-      ))}
-    </p>
-  );
-}
-
-/** Offer section: main card + vertical tier rail + cross-reference strip. */
-export function OfferSection({ activeKey, id }: { activeKey: string; id?: string }) {
+/** Offer section: the card, and nothing competing with it. */
+export function OfferSection({
+  activeKey,
+  id,
+}: {
+  activeKey: string;
+  id?: string;
+}) {
+  const offer = OFFERS.find((o) => o.key === activeKey) ?? OFFERS[0];
   return (
     <section className="ni-section ni-section--packs" id={id}>
       {/* Anchor used by the hero link and the sales-letter CTA. Sits at the
           card top so the sticky header does not hide the pack heading. */}
       <span id="starter-pack" className="ni-anchor" aria-hidden="true" />
       <div className="ni-offer-layout">
-        <OfferCard activeKey={activeKey} />
-        <OfferRail activeKey={activeKey} />
+        <OfferCard offer={offer} />
       </div>
-      <OtherOffersStrip activeKey={activeKey} />
     </section>
   );
 }
 
 /* ------------------------------------------------------------------ */
-/* Offer pages (packs + membership)                                    */
+/* Offer pages (single cartoon, packs, membership)                     */
 /* ------------------------------------------------------------------ */
 
+function OfferPageHead({
+  kicker,
+  title,
+  offer,
+}: {
+  kicker: string;
+  title: string;
+  offer: Offer;
+}) {
+  return (
+    <section className="ni-section ni-section--band ni-page-head">
+      <div className="ni-page-head__inner">
+        <div className="ni-page-head__pills">
+          <span className="ni-kicker">{kicker}</span>
+        </div>
+        <h1 className="ni-offer__title">{title}</h1>
+        <p className="ni-offer__lede">
+          {offer.kind === 'membership'
+            ? `${priceLabel(offer)} — billed monthly, cancel any time.`
+            : `${priceLabel(offer)} ${priceUnit(offer)} — your website engraved on the artwork, commercial license included.`}
+        </p>
+        <a className="ni-offer__gallery-link" href="/gallery">
+          Browse the shared gallery →
+        </a>
+      </div>
+    </section>
+  );
+}
+
 export function PackOfferPage({ size }: { size: number }) {
-  const offer = OFFERS.find((o) => o.size === size) ?? OFFERS[0];
+  const offer =
+    OFFERS.find((o) => o.kind === 'pack' && o.size === size) ??
+    OFFERS.find((o) => o.kind === 'pack') ??
+    OFFERS[0];
   return (
     <>
-      <section className="ni-section ni-section--band ni-page-head">
-        <div className="ni-page-head__inner">
-          <div className="ni-page-head__pills">
-            <span className="ni-kicker">Cartoon pack</span>
-            <span className="ni-funnel-badge">{offer.vanityDomain}</span>
-          </div>
-          <h1 className="ni-offer__title">{size}-Cartoon Pack</h1>
-          <a className="ni-offer__gallery-link" href="/gallery">
-            Browse the shared gallery →
-          </a>
-        </div>
-      </section>
+      <OfferPageHead
+        kicker="Cartoon pack"
+        title={`${size}-Cartoon Pack`}
+        offer={offer}
+      />
+      <OfferSection activeKey={offer.key} />
+    </>
+  );
+}
+
+export function SingleCartoonPage() {
+  const offer = OFFERS.find((o) => o.kind === 'single') ?? OFFERS[0];
+  return (
+    <>
+      <OfferPageHead kicker="Single cartoon" title="One Cartoon" offer={offer} />
       <OfferSection activeKey={offer.key} />
     </>
   );
 }
 
 export function OfferPage({ route }: { route: string }) {
-  const offer =
-    OFFERS.find((o) => o.key === route) ?? OFFERS[0];
+  const offer = OFFERS.find((o) => o.key === route) ?? OFFERS[0];
 
-  if (offer.size != null) {
+  if (offer.kind === 'pack' && offer.size != null) {
     return <PackOfferPage size={offer.size} />;
+  }
+
+  if (offer.kind === 'single') {
+    return <SingleCartoonPage />;
   }
 
   return (
     <>
-      <section className="ni-section ni-section--band ni-page-head">
-        <div className="ni-page-head__inner">
-          <div className="ni-page-head__pills">
-            <span className="ni-kicker">Membership</span>
-            <span className="ni-funnel-badge">{offer.vanityDomain}</span>
-          </div>
-          <h1 className="ni-offer__title">Membership</h1>
-          <a className="ni-offer__gallery-link" href="/gallery">
-            Browse the shared gallery →
-          </a>
-        </div>
-      </section>
+      <OfferPageHead kicker="Membership" title="Membership" offer={offer} />
       <OfferSection activeKey="membership" />
     </>
   );
@@ -987,48 +944,56 @@ export function OfferPage({ route }: { route: string }) {
 /* ------------------------------------------------------------------ */
 
 export function PricingPage() {
-  const membership = OFFERS.find((o) => o.key === 'membership');
+  const paid = OFFERS.filter((o) => o.kind !== 'membership');
+  const membership = OFFERS.find((o) => o.kind === 'membership');
   return (
     <section className="ni-section ni-section--band ni-page-head">
       <SectionHeading
         kicker="Pricing"
-        title="Simple pricing."
-        blurb={`Every cartoon is $${PER_CARTOON_PRICE}. Want your website printed on the artwork? Add your URL for an extra fee — totals below.`}
+        title="One price. Nothing added at checkout."
+        blurb={`Every cartoon is $${PER_CARTOON_PRICE} and that price includes your website engraved on the artwork and the commercial license. Packs cost less per cartoon.`}
       />
       <div className="ni-pricing">
-        {OFFERS.filter((o) => o.size != null).map((o) => {
-          const pricing = PACK_PRICING[o.size as number];
+        {paid.map((o) => {
+          const pricing = o.size != null ? PACK_PRICING[o.size] : null;
           return (
             <article key={o.key} className="ni-pricing-card">
-              <span className="ni-funnel-badge">{o.vanityDomain}</span>
               <h3 className="ni-pricing-card__name">{o.offerName}</h3>
               <p className="ni-pricing-card__blurb">{o.blurb}</p>
 
               <p className="ni-pricing-card__price">
-                ${pricing.basePrice.toLocaleString()}
-                <span> for {pricing.size} cartoons</span>
+                ${offerPrice(o).toLocaleString()}
+                <span>
+                  {o.kind === 'single' ? ' for one cartoon' : ` for ${o.size} cartoons`}
+                </span>
               </p>
-              <p className="ni-pricing-card__addon">
-                +${pricing.engravingFee.toLocaleString()} to add your URL
-                <br />
-                <strong>
-                  ${pricing.totalWithEngraving.toLocaleString()} with your URL —{' '}
-                  {pricing.credits.toLocaleString()} credits
-                </strong>
-              </p>
+              {pricing ? (
+                <p className="ni-pricing-card__addon">
+                  ${pricing.perCartoon.toFixed(2)} a cartoon
+                  <br />
+                  <strong>
+                    Save ${pricing.saving.toLocaleString()} against the single price
+                  </strong>
+                </p>
+              ) : (
+                <p className="ni-pricing-card__addon">
+                  One cartoon, your website engraved
+                  <br />
+                  <strong>Commercial license included</strong>
+                </p>
+              )}
 
               <a
                 className="ni-btn ni-btn--primary ni-pricing-card__cta"
-                href={`/signin?plan=${o.size}`}
+                href={`/signin?plan=${o.size ?? 1}`}
               >
-                Choose this pack <span aria-hidden="true">→</span>
+                Get it <span aria-hidden="true">→</span>
               </a>
             </article>
           );
         })}
         {membership && (
           <article className="ni-pricing-card ni-pricing-card--membership">
-            <span className="ni-funnel-badge">{membership.vanityDomain}</span>
             <h3 className="ni-pricing-card__name">{membership.offerName}</h3>
             <p className="ni-pricing-card__blurb">{membership.blurb}</p>
             <p className="ni-pricing-card__price">
@@ -1036,20 +1001,22 @@ export function PricingPage() {
               <span> / month</span>
             </p>
             <p className="ni-pricing-card__addon">
-              Or upgrade to lifetime / unlimited.
+              Billed monthly
+              <br />
+              <strong>Cancel any time</strong>
             </p>
             <a
               className="ni-btn ni-btn--primary ni-pricing-card__cta"
-              href={membership.href}
+              href="/contact"
             >
-              View membership <span aria-hidden="true">→</span>
+              Ask Bob about membership <span aria-hidden="true">→</span>
             </a>
           </article>
         )}
       </div>
       <p className="ni-gallery-note">
-        Prices in USD. Adding your URL prints your website address on every
-        cartoon&rsquo;s plaque.
+        Prices in USD. Every cartoon comes with your website address engraved on
+        the plaque and a commercial license — there is nothing to add at checkout.
       </p>
     </section>
   );
@@ -1131,7 +1098,7 @@ const AUTH_ART_FALLBACK: AuthArt[] = [
 
 const AUTH_PROOF = [
   { value: '50+', label: 'cartoons in the catalog' },
-  { value: '$1', label: 'per cartoon in packs' },
+  { value: '$20', label: 'a cartoon, engraved' },
   { value: 'Fri', label: 'new panel every week' },
   { value: '100%', label: 'commercial license' },
 ];
@@ -1178,7 +1145,7 @@ const AUTH_QUICK_LINKS = [
   {
     href: '/pricing',
     title: 'Compare packs',
-    body: '10, 20, 30, and 50-cartoon packs.',
+    body: 'One cartoon for $20, or packs from $150.',
   },
   {
     href: '/contact',
@@ -1253,20 +1220,24 @@ function AuthStory({ art }: { art: AuthArt[] }) {
 /** Pack breakdown shown beside the form when ?plan= is present. */
 function AuthPlanSummary({ plan }: { plan: number }) {
   const pricing = PACK_PRICING[plan];
+  if (!pricing) return null;
   return (
     <aside className="ni-auth-plan" aria-label={`${plan}-cartoon pack summary`}>
       <div className="ni-auth-plan__head">
-        <h3>{plan}-cartoon pack</h3>
-        <span className="ni-funnel-badge">{pricing.vanityDomain}</span>
+        <h3>{plan === 1 ? 'Your cartoon' : `${plan}-cartoon pack`}</h3>
       </div>
       <ul className="ni-auth-plan__list">
         <li>
-          <span>{plan} full-resolution cartoons</span>
-          <strong>${pricing.basePrice.toLocaleString()}</strong>
+          <span>
+            {plan === 1 ? 'One full-resolution cartoon' : `${plan} full-resolution cartoons`}
+          </span>
+          <strong>
+            {plan} credit{plan === 1 ? '' : 's'}
+          </strong>
         </li>
         <li>
-          <span>URL engraving — ${pricing.engravingPerCartoon}/cartoon</span>
-          <strong>${pricing.engravingFee.toLocaleString()}</strong>
+          <span>Your website engraved</span>
+          <strong>Included</strong>
         </li>
         <li>
           <span>Commercial license</span>
@@ -1274,12 +1245,11 @@ function AuthPlanSummary({ plan }: { plan: number }) {
         </li>
       </ul>
       <div className="ni-auth-plan__total">
-        <span>Credits added</span>
-        <strong>${pricing.totalWithEngraving.toLocaleString()}</strong>
+        <span>Total</span>
+        <strong>${pricing.price.toLocaleString()}</strong>
       </div>
       <p className="ni-auth-plan__note">
-        Credits are dollars. Spend them on any cartoons in the gallery,
-        engraved or plain.
+        One credit buys one cartoon. Spend them on any cartoons in the gallery.
       </p>
     </aside>
   );
@@ -1307,7 +1277,9 @@ export function SigninPage() {
 
   const params = new URLSearchParams(window.location.search);
   const planParam = Number(params.get('plan') ?? '');
-  const plan = PACKS.some((p) => p.size === planParam) ? planParam : null;
+  // `plan=1` is the single cartoon; packs come from PACKS.
+  const plan =
+    planParam === 1 || PACKS.some((p) => p.size === planParam) ? planParam : null;
   const next = params.get('next') || '/checkout';
 
   // Show the live catalog when it is reachable; the bundled panels fill in.
@@ -1406,22 +1378,18 @@ export function SigninPage() {
               </span>
               <h2>You&rsquo;re in.</h2>
               <p>
-                {plan ? `The ${plan}-cartoon pack is active. ` : ''}
+                {plan ? `Your ${planNoun(plan)} is active. ` : ''}
                 Your credits are ready to spend in the gallery.
               </p>
               <dl>
                 <dt>Account</dt>
                 <dd>{account?.email ?? '—'}</dd>
                 <dt>Credits added</dt>
-                <dd>${subscribedCredits.toLocaleString()}</dd>
+                <dd>{subscribedCredits.toLocaleString()}</dd>
                 <dt>License</dt>
                 <dd>Commercial</dd>
                 <dt>Engraving</dt>
-                <dd>
-                  {plan
-                    ? `$${PACK_PRICING[plan].engravingPerCartoon}/cartoon`
-                    : 'By pack tier'}
-                </dd>
+                <dd>Included</dd>
               </dl>
               <a className="ni-btn ni-btn--primary ni-auth-submit" href={next}>
                 Continue to checkout <span aria-hidden="true">→</span>
@@ -1438,8 +1406,6 @@ export function SigninPage() {
 
   // Already signed in (e.g. arrived from a plan CTA).
   if (account) {
-    const engravingRate =
-      PACK_PRICING[account.tier]?.engravingPerCartoon ?? account.tier;
     return (
       <section className="ni-section ni-section--band ni-auth-page">
         <div className="ni-auth-shell">
@@ -1464,7 +1430,7 @@ export function SigninPage() {
               <div className="ni-auth-balance">
                 <span>Credit balance</span>
                 <strong>{account.credits}</strong>
-                <em>1 credit = $1 of cartoon</em>
+                <em>1 credit = 1 cartoon</em>
               </div>
 
               <ul className="ni-auth-account__meta">
@@ -1474,7 +1440,7 @@ export function SigninPage() {
                 </li>
                 <li>
                   <span>URL engraving</span>
-                  <strong>${engravingRate}/cartoon</strong>
+                  <strong>Included</strong>
                 </li>
                 <li>
                   <span>License</span>
@@ -1484,11 +1450,11 @@ export function SigninPage() {
 
               {plan && (
                 <div className="ni-auth-offer">
-                  <h3>Add the {plan}-cartoon pack</h3>
+                  <h3>Add {plan === 1 ? 'a cartoon' : `the ${plan}-cartoon pack`}</h3>
                   <p>
                     {stripeEnabled
-                      ? `Pay $${PACK_PRICING[plan].totalWithEngraving.toLocaleString()} with Stripe to add ${PACK_PRICING[plan].credits.toLocaleString()} credits to your account.`
-                      : `Add ${PACK_PRICING[plan].credits.toLocaleString()} credits for $${PACK_PRICING[plan].totalWithEngraving.toLocaleString()} (payment simulated in this preview).`}
+                      ? `Pay $${PACK_PRICING[plan].price.toLocaleString()} with Stripe to add ${PACK_PRICING[plan].credits.toLocaleString()} credits to your account.`
+                      : `Add ${PACK_PRICING[plan].credits.toLocaleString()} credits for $${PACK_PRICING[plan].price.toLocaleString()}.`}
                   </p>
                   {error && <p className="ni-auth-error">{error}</p>}
                   <button
@@ -1500,7 +1466,7 @@ export function SigninPage() {
                     {busy
                       ? 'Redirecting…'
                       : stripeEnabled
-                        ? `Pay with Stripe — $${PACK_PRICING[plan].totalWithEngraving.toLocaleString()}`
+                        ? `Pay with Stripe — $${PACK_PRICING[plan].price.toLocaleString()}`
                         : `Subscribe — +${PACK_PRICING[plan].credits.toLocaleString()} credits`}
                   </button>
                 </div>
@@ -1532,14 +1498,14 @@ export function SigninPage() {
               <div className="ni-auth-card__head">
                 <h2 className="ni-auth-card__title">
                   {plan
-                    ? `Get the ${plan}-cartoon pack`
+                    ? `Get ${plan === 1 ? 'your cartoon' : `the ${plan}-cartoon pack`}`
                     : mode === 'register'
                       ? 'Create your account'
                       : 'Welcome back'}
                 </h2>
                 <p>
                   {plan
-                    ? `Sign in or create an account to add ${PACK_PRICING[plan].credits.toLocaleString()} credits${stripeEnabled ? ' through secure Stripe checkout' : ' (payment simulated in this preview)'}.`
+                    ? `Sign in or create an account to add ${creditsLabel(PACK_PRICING[plan].credits)}${stripeEnabled ? ' through secure Stripe checkout' : ''}.`
                     : 'Your credits, downloads, and engraved orders live here.'}
                 </p>
               </div>
@@ -1644,8 +1610,8 @@ export function SigninPage() {
                     : mode === 'register'
                       ? plan
                         ? stripeEnabled
-                          ? `Create account & pay with Stripe — $${PACK_PRICING[plan].totalWithEngraving.toLocaleString()}`
-                          : `Create account & subscribe — $${PACK_PRICING[plan].totalWithEngraving.toLocaleString()}`
+                          ? `Create account & pay with Stripe — $${PACK_PRICING[plan].price.toLocaleString()}`
+                          : `Create account & subscribe — $${PACK_PRICING[plan].price.toLocaleString()}`
                         : 'Create account'
                       : plan
                         ? stripeEnabled
