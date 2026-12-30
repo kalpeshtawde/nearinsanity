@@ -19,6 +19,10 @@ from decimal import Decimal
 
 PER_CARTOON_PRICE = Decimal("20")
 
+# All-Access membership: a monthly subscription rather than a credit pack. The
+# entitlement is access while it is live (see gallery.models.Membership).
+MEMBERSHIP_PRICE = Decimal("25")
+
 PLANS: dict[int, dict] = {
     1: {
         "name": "Single Cartoon",

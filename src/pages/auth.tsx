@@ -12,11 +12,20 @@ const API_BASE = (import.meta.env.VITE_API_BASE as string | undefined) ?? '';
 const TOKEN_KEY = 'ni-auth-token';
 const ACCOUNT_KEY = 'ni-auth-account';
 
+export interface Membership {
+  status: 'none' | 'active' | 'past_due' | 'canceled';
+  active: boolean;
+  current_period_end: string | null;
+  cancel_at_period_end: boolean;
+}
+
 export interface Account {
   email: string;
   credits: number;
-  /** Plan size the credits came from (10/20/30/50) — sets the URL rate. */
+  /** Plan size the credits came from (1/10/50). */
   tier: number;
+  /** All-Access subscription. Absent on accounts cached before it existed. */
+  membership?: Membership;
 }
 
 export interface CheckoutResult {
@@ -38,6 +47,10 @@ interface AuthContextValue {
   subscribe: (planSize: number) => Promise<number>;
   /** Redirect to Stripe Checkout for a plan purchase. */
   startStripeCheckout: (planSize: number) => Promise<void>;
+  /** Redirect to Stripe Checkout for the All-Access membership. */
+  startMembershipCheckout: () => Promise<void>;
+  /** Redirect to Stripe's billing portal to manage or cancel the membership. */
+  openBillingPortal: () => Promise<void>;
   /** Spend credits on the selected images. */
   checkout: (
     imageIds: string[],
@@ -216,6 +229,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [token],
   );
 
+  const startMembershipCheckout = useCallback(async () => {
+    const res = await api<{ url: string }>('/api/v1/stripe/membership-session/', {
+      method: 'POST',
+      token,
+    });
+    window.location.assign(res.url);
+  }, [token]);
+
+  const openBillingPortal = useCallback(async () => {
+    const res = await api<{ url: string }>('/api/v1/stripe/portal/', {
+      method: 'POST',
+      token,
+    });
+    window.location.assign(res.url);
+  }, [token]);
+
   const checkout = useCallback(
     async (imageIds: string[], engraving: boolean, url?: string) => {
       const res = await api<{ order: { id: string }; credits: number }>(
@@ -248,6 +277,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       refresh,
       subscribe,
       startStripeCheckout,
+      startMembershipCheckout,
+      openBillingPortal,
       checkout,
     }),
     [
@@ -261,6 +292,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       refresh,
       subscribe,
       startStripeCheckout,
+      startMembershipCheckout,
+      openBillingPortal,
       checkout,
     ],
   );

@@ -223,9 +223,16 @@ REST_FRAMEWORK = {
 }
 
 
-# Stripe. Prices are built inline from gallery/plans.py (price_data) rather than
-# pre-created Price IDs, so the amount Stripe charges is always the amount the
-# site advertises — there is no second place to update a price.
+# Stripe. Prices are created in the Dashboard and referenced by ID, keyed by
+# plan size. The amount on each Price must agree with gallery/plans.py — the
+# checkout view verifies it before charging, so a stale Price fails loudly
+# instead of quietly charging a customer something other than the advert.
+STRIPE_PRICE_IDS = {
+    1: os.environ.get("STRIPE_PRICE_SINGLE", ""),
+    10: os.environ.get("STRIPE_PRICE_10", ""),
+    50: os.environ.get("STRIPE_PRICE_50", ""),
+    "membership": os.environ.get("STRIPE_PRICE_MEMBERSHIP", ""),
+}
 STRIPE_SECRET_KEY = os.environ.get("STRIPE_SECRET_KEY", "")
 STRIPE_WEBHOOK_SECRET = os.environ.get("STRIPE_WEBHOOK_SECRET", "")
 

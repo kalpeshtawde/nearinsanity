@@ -12,7 +12,7 @@ from rest_framework.test import APIClient
 
 from rest_framework.authtoken.models import Token
 
-from .models import CreditAccount, GalleryImage, Subscription
+from .models import CreditAccount, GalleryImage, Membership, Subscription
 
 
 def make_image_file(name="cartoon.png") -> SimpleUploadedFile:
@@ -279,6 +279,47 @@ class AccountCreditApiTests(TestCase):
         self.assertEqual(resp.data["order"]["credits_used"], 3)
         self.assertEqual(resp.data["credits"], 7)
 
+    def test_an_active_member_checks_out_without_spending_credits(self):
+        token = self.register().data["token"]
+        self.auth(token)
+        user = get_user_model().objects.get(username="user@example.com")
+        Membership.objects.create(user=user, status=Membership.Status.ACTIVE)
+
+        resp = self.client.post(
+            reverse("checkout"),
+            {
+                "image_ids": [str(img.id) for img in self.images],
+                "engraving": True,
+                "url": "acme.com",
+            },
+            format="json",
+        )
+        self.assertEqual(resp.status_code, 201)
+        self.assertEqual(resp.data["order"]["credits_used"], 0)
+        # The balance never went negative and nothing was deducted.
+        self.assertEqual(resp.data["credits"], 0)
+
+    def test_a_canceled_membership_pays_like_everyone_else(self):
+        token = self.register().data["token"]
+        self.auth(token)
+        user = get_user_model().objects.get(username="user@example.com")
+        Membership.objects.create(user=user, status=Membership.Status.CANCELED)
+
+        resp = self.client.post(
+            reverse("checkout"),
+            {"image_ids": [str(img.id) for img in self.images]},
+            format="json",
+        )
+        self.assertEqual(resp.status_code, 400)
+        self.assertEqual(resp.data["required"], 3)
+
+    def test_me_reports_membership_state(self):
+        token = self.register().data["token"]
+        self.auth(token)
+        me = self.client.get(reverse("me"))
+        self.assertEqual(me.data["membership"]["status"], "none")
+        self.assertFalse(me.data["membership"]["active"])
+
     def test_checkout_insufficient_credits(self):
         token = self.register().data["token"]
         self.auth(token)
@@ -341,10 +382,15 @@ class StripeApiTests(TestCase):
 
     @override_settings(
         STRIPE_SECRET_KEY="sk_test_dummy",
+        STRIPE_PRICE_IDS={1: "price_single", 10: "price_ten", 50: "price_fifty"},
         FRONTEND_URL="http://localhost:5178",
     )
     @patch("gallery.views.stripe.StripeClient")
     def test_checkout_session_returns_url(self, client_cls):
+        # stripe-python returns a StripeObject, not a dict — no .get().
+        client_cls.return_value.prices.retrieve.return_value = SimpleNamespace(
+            to_dict=lambda: {"unit_amount": 15000, "currency": "usd"}
+        )
         client_cls.return_value.checkout.sessions.create.return_value = (
             SimpleNamespace(url="https://checkout.stripe.test/session", id="cs_test_1")
         )
@@ -356,17 +402,62 @@ class StripeApiTests(TestCase):
         params = client_cls.return_value.checkout.sessions.create.call_args.args[0]
         self.assertEqual(params["metadata"]["plan_size"], "10")
         self.assertEqual(params["metadata"]["user_id"], str(self.user.id))
-        # The charged amount is built from PLANS, so it cannot drift from the
-        # advertised price.
-        line_item = params["line_items"][0]
-        self.assertEqual(line_item["price_data"]["unit_amount"], 15000)
-        self.assertEqual(line_item["price_data"]["currency"], "usd")
-        self.assertEqual(
-            line_item["price_data"]["product_data"]["name"],
-            "10-Cartoon Starter Pack",
-        )
+        # The session charges the configured Stripe Price for this plan.
+        self.assertEqual(params["line_items"][0]["price"], "price_ten")
+        self.assertEqual(params["line_items"][0]["quantity"], 1)
         self.assertNotIn("payment_method_types", params)
         self.assertTrue(params["integration_identifier"].startswith("nearinsanity-"))
+
+    @override_settings(
+        STRIPE_SECRET_KEY="sk_test_dummy",
+        STRIPE_PRICE_IDS={10: "price_ten"},
+        FRONTEND_URL="http://localhost:5178",
+    )
+    @patch("gallery.views.stripe.StripeClient")
+    def test_checkout_session_refuses_a_price_that_disagrees_with_plans(
+        self, client_cls
+    ):
+        # The Price says $110; plans.py says $150. Charging it would repeat the
+        # mistake that kept the old site from selling anything.
+        client_cls.return_value.prices.retrieve.return_value = {
+            "unit_amount": 11000,
+            "currency": "usd",
+        }
+        resp = self.client.post(
+            reverse("stripe-checkout-session"), {"plan_size": 10}, format="json"
+        )
+        self.assertEqual(resp.status_code, 500)
+        self.assertIn("misconfigured", resp.data["detail"])
+        client_cls.return_value.checkout.sessions.create.assert_not_called()
+
+    @override_settings(
+        STRIPE_SECRET_KEY="sk_test_dummy",
+        STRIPE_PRICE_IDS={10: "price_ten"},
+        FRONTEND_URL="http://localhost:5178",
+    )
+    @patch("gallery.views.stripe.StripeClient")
+    def test_checkout_session_refuses_a_non_usd_price(self, client_cls):
+        client_cls.return_value.prices.retrieve.return_value = {
+            "unit_amount": 15000,
+            "currency": "eur",
+        }
+        resp = self.client.post(
+            reverse("stripe-checkout-session"), {"plan_size": 10}, format="json"
+        )
+        self.assertEqual(resp.status_code, 500)
+        client_cls.return_value.checkout.sessions.create.assert_not_called()
+
+    @override_settings(
+        STRIPE_SECRET_KEY="sk_test_dummy",
+        STRIPE_PRICE_IDS={},
+        FRONTEND_URL="http://localhost:5178",
+    )
+    def test_checkout_session_requires_a_configured_price(self):
+        resp = self.client.post(
+            reverse("stripe-checkout-session"), {"plan_size": 10}, format="json"
+        )
+        self.assertEqual(resp.status_code, 400)
+        self.assertIn("No Stripe price", resp.data["detail"])
 
     @override_settings(STRIPE_WEBHOOK_SECRET="")
     def test_webhook_requires_secret(self):
@@ -676,3 +767,166 @@ class AdminCsrfTests(TestCase):
         )
         self.assertEqual(resp.status_code, 403)
         self.assertIn(b"CSRF verification failed", resp.content)
+
+
+class MembershipApiTests(TestCase):
+    """All-Access membership: subscription checkout and lifecycle sync."""
+
+    def setUp(self):
+        self.user = get_user_model().objects.create_user(
+            username="member@example.com",
+            email="member@example.com",
+            password="password123",
+        )
+        CreditAccount.objects.create(user=self.user, balance=0)
+        self.client = APIClient()
+        self.client.force_authenticate(self.user)
+
+    @override_settings(
+        STRIPE_SECRET_KEY="sk_test_dummy",
+        STRIPE_PRICE_IDS={"membership": "price_member"},
+        FRONTEND_URL="http://localhost:5178",
+    )
+    @patch("gallery.views.stripe.StripeClient")
+    def test_membership_session_uses_subscription_mode(self, client_cls):
+        client_cls.return_value.prices.retrieve.return_value = SimpleNamespace(
+            to_dict=lambda: {
+                "unit_amount": 2500,
+                "currency": "usd",
+                "type": "recurring",
+                "recurring": {"interval": "month"},
+            }
+        )
+        client_cls.return_value.checkout.sessions.create.return_value = (
+            SimpleNamespace(url="https://checkout.stripe.test/sub", id="cs_sub_1")
+        )
+        resp = self.client.post(reverse("stripe-membership-session"), format="json")
+        self.assertEqual(resp.status_code, 201)
+        params = client_cls.return_value.checkout.sessions.create.call_args.args[0]
+        self.assertEqual(params["mode"], "subscription")
+        self.assertEqual(params["line_items"][0]["price"], "price_member")
+        # The subscription carries the user id, because the lifecycle events
+        # that follow are the ones that actually create the membership.
+        self.assertEqual(
+            params["subscription_data"]["metadata"]["user_id"], str(self.user.id)
+        )
+
+    @override_settings(
+        STRIPE_SECRET_KEY="sk_test_dummy",
+        STRIPE_PRICE_IDS={"membership": "price_member"},
+        FRONTEND_URL="http://localhost:5178",
+    )
+    @patch("gallery.views.stripe.StripeClient")
+    def test_membership_session_refuses_a_one_off_price(self, client_cls):
+        client_cls.return_value.prices.retrieve.return_value = SimpleNamespace(
+            to_dict=lambda: {
+                "unit_amount": 2500,
+                "currency": "usd",
+                "type": "one_time",
+                "recurring": None,
+            }
+        )
+        resp = self.client.post(reverse("stripe-membership-session"), format="json")
+        self.assertEqual(resp.status_code, 500)
+        client_cls.return_value.checkout.sessions.create.assert_not_called()
+
+    @override_settings(
+        STRIPE_SECRET_KEY="sk_test_dummy",
+        STRIPE_PRICE_IDS={"membership": "price_member"},
+        FRONTEND_URL="http://localhost:5178",
+    )
+    @patch("gallery.views.stripe.StripeClient")
+    def test_membership_session_refuses_a_price_that_disagrees_with_plans(
+        self, client_cls
+    ):
+        client_cls.return_value.prices.retrieve.return_value = SimpleNamespace(
+            to_dict=lambda: {
+                "unit_amount": 9900,
+                "currency": "usd",
+                "type": "recurring",
+                "recurring": {"interval": "month"},
+            }
+        )
+        resp = self.client.post(reverse("stripe-membership-session"), format="json")
+        self.assertEqual(resp.status_code, 500)
+        client_cls.return_value.checkout.sessions.create.assert_not_called()
+
+    def _send_subscription_event(self, event_type: str, **overrides):
+        payload = {
+            "id": "sub_test_1",
+            "customer": "cus_test_1",
+            "status": "active",
+            "current_period_end": 1798761600,
+            "cancel_at_period_end": False,
+            "metadata": {"user_id": str(self.user.id)},
+        }
+        payload.update(overrides)
+        event = {"type": event_type, "data": {"object": payload}}
+        with override_settings(STRIPE_WEBHOOK_SECRET="whsec_test"):
+            with patch(
+                "gallery.views.stripe.Webhook.construct_event", return_value=event
+            ):
+                return APIClient().post(
+                    reverse("stripe-webhook"),
+                    data=b"{}",
+                    content_type="application/json",
+                    HTTP_STRIPE_SIGNATURE="sig",
+                )
+
+    def test_webhook_activates_a_membership(self):
+        resp = self._send_subscription_event("customer.subscription.created")
+        self.assertEqual(resp.status_code, 200)
+        membership = Membership.objects.get(user=self.user)
+        self.assertEqual(membership.status, Membership.Status.ACTIVE)
+        self.assertTrue(membership.is_active)
+        self.assertEqual(membership.stripe_subscription_id, "sub_test_1")
+        self.assertEqual(membership.stripe_customer_id, "cus_test_1")
+
+    def test_webhook_marks_a_failed_payment_as_past_due(self):
+        self._send_subscription_event("customer.subscription.created")
+        self._send_subscription_event(
+            "customer.subscription.updated", status="past_due"
+        )
+        membership = Membership.objects.get(user=self.user)
+        self.assertEqual(membership.status, Membership.Status.PAST_DUE)
+        self.assertFalse(membership.is_active)
+
+    def test_webhook_cancels_a_membership(self):
+        self._send_subscription_event("customer.subscription.created")
+        self._send_subscription_event("customer.subscription.deleted")
+        membership = Membership.objects.get(user=self.user)
+        self.assertEqual(membership.status, Membership.Status.CANCELED)
+        self.assertFalse(membership.is_active)
+
+    def test_webhook_ignores_a_subscription_without_a_user(self):
+        resp = self._send_subscription_event(
+            "customer.subscription.created", metadata={}
+        )
+        self.assertEqual(resp.status_code, 200)
+        self.assertFalse(Membership.objects.filter(user=self.user).exists())
+
+    @override_settings(STRIPE_SECRET_KEY="sk_test_dummy", FRONTEND_URL="http://x.test")
+    def test_portal_requires_a_membership(self):
+        resp = self.client.post(reverse("stripe-portal"), format="json")
+        self.assertEqual(resp.status_code, 400)
+
+    @override_settings(
+        STRIPE_SECRET_KEY="sk_test_dummy", FRONTEND_URL="http://localhost:5178"
+    )
+    @patch("gallery.views.stripe.StripeClient")
+    def test_portal_returns_a_manage_url(self, client_cls):
+        Membership.objects.create(
+            user=self.user,
+            status=Membership.Status.ACTIVE,
+            stripe_customer_id="cus_test_1",
+        )
+        client_cls.return_value.billing_portal.sessions.create.return_value = (
+            SimpleNamespace(url="https://billing.stripe.test/session")
+        )
+        resp = self.client.post(reverse("stripe-portal"), format="json")
+        self.assertEqual(resp.status_code, 201)
+        self.assertEqual(resp.data["url"], "https://billing.stripe.test/session")
+        params = (
+            client_cls.return_value.billing_portal.sessions.create.call_args.args[0]
+        )
+        self.assertEqual(params["customer"], "cus_test_1")

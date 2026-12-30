@@ -31,6 +31,16 @@ urlpatterns = [
         views.StripeCheckoutSessionView.as_view(),
         name="stripe-checkout-session",
     ),
+    path(
+        "stripe/membership-session/",
+        views.StripeMembershipSessionView.as_view(),
+        name="stripe-membership-session",
+    ),
+    path(
+        "stripe/portal/",
+        views.StripePortalView.as_view(),
+        name="stripe-portal",
+    ),
     path("stripe/webhook/", views.StripeWebhookView.as_view(), name="stripe-webhook"),
     # Staff dashboard metrics (token auth, staff only)
     path("stats/", views.StatsView.as_view(), name="stats"),

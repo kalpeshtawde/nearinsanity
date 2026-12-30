@@ -1,3 +1,5 @@
+import logging
+
 from django.contrib.auth import get_user_model
 from django.shortcuts import get_object_or_404
 from rest_framework import generics, viewsets
@@ -7,6 +9,8 @@ from rest_framework.views import APIView
 
 from .models import GalleryImage, Subscription
 from .serializers import AdminGalleryImageSerializer, GalleryImageSerializer
+
+logger = logging.getLogger(__name__)
 
 
 class GalleryListView(generics.ListAPIView):
@@ -118,11 +122,12 @@ from rest_framework.views import APIView  # noqa: E402
 from .models import (  # noqa: E402
     CreditAccount,
     CreditTransaction,
+    Membership,
     Order,
     OrderItem,
     Subscription,
 )
-from .plans import PLANS, checkout_cost  # noqa: E402
+from .plans import MEMBERSHIP_PRICE, PLANS, checkout_cost  # noqa: E402
 from .serializers import (  # noqa: E402
     CheckoutSerializer,
     LoginSerializer,
@@ -133,12 +138,30 @@ from .serializers import (  # noqa: E402
 )
 
 
+def _membership_payload(user) -> dict:
+    membership = Membership.objects.filter(user=user).first()
+    if membership is None:
+        return {
+            "status": "none",
+            "active": False,
+            "current_period_end": None,
+            "cancel_at_period_end": False,
+        }
+    return {
+        "status": membership.status,
+        "active": membership.is_active,
+        "current_period_end": membership.current_period_end,
+        "cancel_at_period_end": membership.cancel_at_period_end,
+    }
+
+
 def _user_payload(user) -> dict:
     account, _ = CreditAccount.objects.get_or_create(user=user)
     return {
         "email": user.email or user.username,
         "credits": account.balance,
         "tier": account.tier,
+        "membership": _membership_payload(user),
     }
 
 
@@ -255,7 +278,10 @@ class CheckoutView(APIView):
             account, _ = CreditAccount.objects.select_for_update().get_or_create(
                 user=request.user
             )
-            cost = checkout_cost(count)
+            # An active membership includes the catalog, so it spends no credits.
+            membership = Membership.objects.filter(user=request.user).first()
+            member = bool(membership and membership.is_active)
+            cost = 0 if member else checkout_cost(count)
             if account.balance < cost:
                 return Response(
                     {
@@ -299,6 +325,7 @@ class CheckoutView(APIView):
 
 import secrets  # noqa: E402
 import string  # noqa: E402
+from datetime import datetime, timezone as dt_timezone  # noqa: E402
 
 import stripe  # noqa: E402
 from decimal import Decimal  # noqa: E402
@@ -332,7 +359,49 @@ class StripeCheckoutSessionView(APIView):
         plan_size = serializer.validated_data["plan_size"]
         plan = PLANS[plan_size]
 
+        price_id = settings.STRIPE_PRICE_IDS.get(plan_size)
+        if not price_id:
+            return Response(
+                {"detail": f"No Stripe price is configured for the {plan['name']}."},
+                status=400,
+            )
+
         client = stripe.StripeClient(settings.STRIPE_SECRET_KEY)
+
+        # The advertised price lives in plans.py; the charged amount lives on
+        # the Stripe Price. They are two sources of truth, so check them
+        # against each other before taking money. This is the bug that kept the
+        # old site from selling anything: it advertised $10 and charged $110.
+        try:
+            price = client.prices.retrieve(price_id)
+        except stripe.StripeError as exc:
+            return Response({"detail": str(exc)}, status=502)
+
+        # stripe-python 17 returns a StripeObject, which is not a dict — it has
+        # no .get(). Normalise before reading it.
+        price_data = price.to_dict() if hasattr(price, "to_dict") else dict(price)
+        expected_cents = int(plan["price"] * 100)
+        charged_cents = price_data.get("unit_amount")
+        currency = (price_data.get("currency") or "").lower()
+        if charged_cents != expected_cents or currency != "usd":
+            logger.error(
+                "Stripe price %s (%s) is %s %s, but plans.py says %s usd cents. "
+                "Refusing to start a checkout.",
+                price_id,
+                plan["name"],
+                charged_cents,
+                currency,
+                expected_cents,
+            )
+            return Response(
+                {
+                    "detail": (
+                        "This pack is misconfigured and cannot be bought right "
+                        "now. Please email Bob and he will sort it out."
+                    )
+                },
+                status=500,
+            )
         # Tag the session so checkout flows are identifiable in the Dashboard.
         identifier = "nearinsanity-" + "".join(
             secrets.choice(string.ascii_lowercase) for _ in range(8)
@@ -341,16 +410,7 @@ class StripeCheckoutSessionView(APIView):
             session = client.checkout.sessions.create(
                 {
                     "mode": "payment",
-                    "line_items": [
-                        {
-                            "quantity": 1,
-                            "price_data": {
-                                "currency": "usd",
-                                "unit_amount": int(plan["price"] * 100),
-                                "product_data": {"name": plan["name"]},
-                            },
-                        }
-                    ],
+                    "line_items": [{"price": price_id, "quantity": 1}],
                     "customer_email": request.user.email or None,
                     "client_reference_id": str(request.user.id),
                     "metadata": {
@@ -366,6 +426,120 @@ class StripeCheckoutSessionView(APIView):
             return Response({"detail": str(exc)}, status=502)
 
         return Response({"url": session.url, "id": session.id}, status=201)
+
+
+class StripeMembershipSessionView(APIView):
+    """Start an All-Access membership subscription.
+
+    Separate from the pack checkout because Stripe treats a recurring price
+    differently: mode is "subscription", and the lifecycle that follows is
+    driven by customer.subscription.* events rather than one completed payment.
+    """
+
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        if not settings.STRIPE_SECRET_KEY:
+            return Response({"detail": "Stripe is not configured."}, status=400)
+
+        price_id = settings.STRIPE_PRICE_IDS.get("membership")
+        if not price_id:
+            return Response(
+                {"detail": "No Stripe price is configured for the membership."},
+                status=400,
+            )
+
+        client = stripe.StripeClient(settings.STRIPE_SECRET_KEY)
+        try:
+            price = client.prices.retrieve(price_id)
+        except stripe.StripeError as exc:
+            return Response({"detail": str(exc)}, status=502)
+
+        data = price.to_dict() if hasattr(price, "to_dict") else dict(price)
+        expected_cents = int(MEMBERSHIP_PRICE * 100)
+        recurring = data.get("recurring") or {}
+        if (
+            data.get("unit_amount") != expected_cents
+            or (data.get("currency") or "").lower() != "usd"
+            or data.get("type") != "recurring"
+            or recurring.get("interval") != "month"
+        ):
+            logger.error(
+                "Stripe membership price %s is %s %s %s, but plans.py says %s "
+                "usd cents monthly. Refusing to start a checkout.",
+                price_id,
+                data.get("unit_amount"),
+                data.get("currency"),
+                data.get("type"),
+                expected_cents,
+            )
+            return Response(
+                {"detail": "The membership is misconfigured and cannot be bought right now."},
+                status=500,
+            )
+
+        identifier = "nearinsanity-" + "".join(
+            secrets.choice(string.ascii_lowercase) for _ in range(8)
+        )
+        try:
+            session = client.checkout.sessions.create(
+                {
+                    "mode": "subscription",
+                    "line_items": [{"price": price_id, "quantity": 1}],
+                    "customer_email": request.user.email or None,
+                    "client_reference_id": str(request.user.id),
+                    # Metadata on both the session and the subscription: the
+                    # subscription events are what actually drive the
+                    # membership, and they carry their own copy.
+                    "metadata": {"user_id": str(request.user.id)},
+                    "subscription_data": {
+                        "metadata": {"user_id": str(request.user.id)}
+                    },
+                    "success_url": f"{settings.FRONTEND_URL}/membership?status=success",
+                    "cancel_url": f"{settings.FRONTEND_URL}/membership?status=cancelled",
+                    "integration_identifier": identifier,
+                }
+            )
+        except stripe.StripeError as exc:
+            return Response({"detail": str(exc)}, status=502)
+
+        return Response({"url": session.url, "id": session.id}, status=201)
+
+
+class StripePortalView(APIView):
+    """Open the Stripe billing portal for the signed-in member.
+
+    A subscription the customer cannot cancel is a trap, so cancelling and
+    updating the card both happen in Stripe's own portal rather than in a
+    hand-built screen here.
+    """
+
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        if not settings.STRIPE_SECRET_KEY:
+            return Response({"detail": "Stripe is not configured."}, status=400)
+
+        membership = Membership.objects.filter(user=request.user).first()
+        customer_id = membership.stripe_customer_id if membership else ""
+        if not customer_id:
+            return Response(
+                {"detail": "There is no membership to manage for this account."},
+                status=400,
+            )
+
+        client = stripe.StripeClient(settings.STRIPE_SECRET_KEY)
+        try:
+            session = client.billing_portal.sessions.create(
+                {
+                    "customer": customer_id,
+                    "return_url": f"{settings.FRONTEND_URL}/signin",
+                }
+            )
+        except stripe.StripeError as exc:
+            return Response({"detail": str(exc)}, status=502)
+
+        return Response({"url": session.url}, status=201)
 
 
 class StripeWebhookView(APIView):
@@ -396,16 +570,82 @@ class StripeWebhookView(APIView):
         # dicts so the handler can use .get() safely.
         event = raw_event.to_dict() if hasattr(raw_event, "to_dict") else raw_event
 
-        # Fulfil on completed or async-paid sessions, gated on payment_status.
-        if event.get("type") in (
+        event_type = event.get("type")
+
+        # Fulfil one-time pack purchases on completed or async-paid sessions.
+        if event_type in (
             "checkout.session.completed",
             "checkout.session.async_payment_succeeded",
         ):
             session = event["data"]["object"]
-            if session.get("payment_status") == "paid":
+            if session.get("mode") != "subscription" and session.get(
+                "payment_status"
+            ) == "paid":
                 self._grant_credits(session)
 
+        # The membership is driven by the subscription, not by the payment.
+        if event_type in (
+            "customer.subscription.created",
+            "customer.subscription.updated",
+            "customer.subscription.deleted",
+        ):
+            self._sync_membership(
+                event["data"]["object"], deleted=event_type.endswith(".deleted")
+            )
+
         return Response({"received": True})
+
+    _MEMBERSHIP_STATUSES = {
+        "active": Membership.Status.ACTIVE,
+        "trialing": Membership.Status.ACTIVE,
+        "past_due": Membership.Status.PAST_DUE,
+        "unpaid": Membership.Status.PAST_DUE,
+        "canceled": Membership.Status.CANCELED,
+        "incomplete_expired": Membership.Status.CANCELED,
+    }
+
+    def _sync_membership(self, subscription, deleted: bool = False) -> None:
+        """Mirror a Stripe subscription onto the local Membership row."""
+        metadata = subscription.get("metadata") or {}
+        user_id = metadata.get("user_id")
+        if not user_id:
+            logger.warning(
+                "Stripe subscription %s has no user_id metadata; ignoring.",
+                subscription.get("id"),
+            )
+            return
+
+        try:
+            user = User.objects.get(pk=user_id)
+        except (User.DoesNotExist, ValueError):
+            logger.warning("Stripe subscription %s maps to a missing user.", user_id)
+            return
+
+        stripe_status = subscription.get("status") or ""
+        if deleted or stripe_status == "canceled":
+            status = Membership.Status.CANCELED
+        else:
+            status = self._MEMBERSHIP_STATUSES.get(
+                stripe_status, Membership.Status.CANCELED
+            )
+
+        period_end = subscription.get("current_period_end")
+        with transaction.atomic():
+            membership, _ = Membership.objects.select_for_update().get_or_create(
+                user=user
+            )
+            membership.status = status
+            membership.stripe_customer_id = str(subscription.get("customer") or "")
+            membership.stripe_subscription_id = str(subscription.get("id") or "")
+            membership.current_period_end = (
+                datetime.fromtimestamp(int(period_end), tz=dt_timezone.utc)
+                if period_end
+                else None
+            )
+            membership.cancel_at_period_end = bool(
+                subscription.get("cancel_at_period_end")
+            )
+            membership.save()
 
     def _grant_credits(self, session) -> None:
         metadata = session.get("metadata") or {}

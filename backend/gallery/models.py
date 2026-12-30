@@ -2,6 +2,7 @@ import uuid
 
 from django.conf import settings
 from django.db import models
+from django.utils import timezone
 
 
 class GalleryImage(models.Model):
@@ -212,3 +213,52 @@ class OrderItem(models.Model):
 
     def __str__(self) -> str:
         return f"{self.order_id} → {self.image_id}"
+
+
+class Membership(models.Model):
+    """An All-Access subscription, mirroring the state Stripe holds.
+
+    The entitlement is access while the subscription is live: an active member
+    can take any published panel through checkout without spending credits.
+    Cartoons already taken stay licensed; cancelling stops future access. Packs
+    remain a perpetual purchase, which is the difference the two products sell.
+    """
+
+    class Status(models.TextChoices):
+        ACTIVE = "active", "Active"
+        PAST_DUE = "past_due", "Past due"
+        CANCELED = "canceled", "Canceled"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="membership",
+    )
+    status = models.CharField(
+        max_length=20, choices=Status.choices, default=Status.CANCELED
+    )
+    stripe_customer_id = models.CharField(max_length=255, blank=True, default="")
+    stripe_subscription_id = models.CharField(
+        max_length=255, blank=True, default="", db_index=True
+    )
+    current_period_end = models.DateTimeField(null=True, blank=True)
+    cancel_at_period_end = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "membership"
+        verbose_name_plural = "memberships"
+
+    def __str__(self) -> str:
+        return f"{self.user.email or self.user.username}: {self.status}"
+
+    @property
+    def is_active(self) -> bool:
+        """True while the subscription is paid up and inside its period."""
+        if self.status != self.Status.ACTIVE:
+            return False
+        if self.current_period_end is None:
+            return True
+        return self.current_period_end > timezone.now()

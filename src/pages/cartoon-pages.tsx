@@ -10,6 +10,7 @@ import {
   ART_BASE,
   CARTOONS,
   COLLAGE_ASSETS,
+  MEMBERSHIP_PRICE,
   OFFERS,
   PACK_PRICING,
   PACKS,
@@ -462,10 +463,12 @@ export function CheckoutPage() {
   }
 
   // One credit buys one cartoon, and the engraving is included in that price,
-  // so the order cost is simply the number of cartoons selected.
-  const total = count;
+  // so the order cost is simply the number of cartoons selected. A live
+  // membership includes the catalog and costs nothing.
+  const membershipActive = Boolean(account?.membership?.active);
+  const total = membershipActive ? 0 : count;
   const credits = account?.credits ?? 0;
-  const enough = account !== null && credits >= total;
+  const enough = account !== null && (membershipActive || credits >= total);
   const urlMissing = !url.trim();
 
   const complete = async () => {
@@ -546,18 +549,28 @@ export function CheckoutPage() {
             {count} cartoon{count === 1 ? '' : 's'}
           </h3>
           <p className="ni-checkout-summary__sub">
-            One credit per cartoon. Engraving is included in the price.
+            {membershipActive
+              ? 'Included with your membership. Engraving is included too.'
+              : 'One credit per cartoon. Engraving is included in the price.'}
           </p>
 
           {account ? (
             <div className="ni-credits-row">
-              <span>
-                Credits: <strong>{credits}</strong>
-              </span>
-              <span>
-                This order: <strong>{total}</strong> credit
-                {total === 1 ? '' : 's'}
-              </span>
+              {membershipActive ? (
+                <span>
+                  <strong>Membership active</strong> — no credits needed
+                </span>
+              ) : (
+                <>
+                  <span>
+                    Credits: <strong>{credits}</strong>
+                  </span>
+                  <span>
+                    This order: <strong>{total}</strong> credit
+                    {total === 1 ? '' : 's'}
+                  </span>
+                </>
+              )}
             </div>
           ) : (
             <div className="ni-credits-row ni-credits-row--anon">
@@ -600,7 +613,9 @@ export function CheckoutPage() {
                 {count} cartoon{count === 1 ? '' : 's'}
               </dt>
               <dd>
-                {count} credit{count === 1 ? '' : 's'}
+                {membershipActive
+                  ? 'Included'
+                  : `${count} credit${count === 1 ? '' : 's'}`}
               </dd>
             </div>
             <div>
@@ -610,7 +625,9 @@ export function CheckoutPage() {
             <div className="ni-checkout-summary__total">
               <dt>Total</dt>
               <dd>
-                {total} credit{total === 1 ? '' : 's'}
+                {membershipActive
+                  ? '$0 — membership'
+                  : `${total} credit${total === 1 ? '' : 's'}`}
               </dd>
             </div>
           </dl>
@@ -756,6 +773,12 @@ const LICENSE_LINES = [
   'Full-resolution files, no watermarks, ready to download',
 ];
 
+const MEMBERSHIP_LINES = [
+  'Every panel in the catalog while you are subscribed',
+  'Commercial licence for as long as the subscription runs',
+  'Cancel any time — access lasts to the end of the paid month',
+];
+
 const GUARANTEE =
   'If your next post does not get more comments than your usual stock photo, email Bob and he will refund you. Keep the cartoons.';
 
@@ -777,13 +800,14 @@ function OfferCard({ offer }: { offer: Offer }) {
             <p className="ni-price-sub">Billed monthly. Cancel any time.</p>
             <a
               className="ni-btn ni-btn--primary ni-offer-card__cta"
-              href="/contact"
+              href="/signin?plan=membership"
             >
-              Ask Bob about membership <span aria-hidden="true">→</span>
+              Become a member — ${offer.monthlyPrice}/mo{' '}
+              <span aria-hidden="true">→</span>
             </a>
           </div>
           <ul className="ni-license">
-            {LICENSE_LINES.map((line) => (
+            {MEMBERSHIP_LINES.map((line) => (
               <li key={line}>{line}</li>
             ))}
           </ul>
@@ -1007,9 +1031,9 @@ export function PricingPage() {
             </p>
             <a
               className="ni-btn ni-btn--primary ni-pricing-card__cta"
-              href="/contact"
+              href="/signin?plan=membership"
             >
-              Ask Bob about membership <span aria-hidden="true">→</span>
+              Become a member <span aria-hidden="true">→</span>
             </a>
           </article>
         )}
@@ -1255,6 +1279,39 @@ function AuthPlanSummary({ plan }: { plan: number }) {
   );
 }
 
+/** Membership breakdown shown beside the form for ?plan=membership. */
+function AuthMembershipSummary() {
+  return (
+    <aside className="ni-auth-plan" aria-label="Membership summary">
+      <div className="ni-auth-plan__head">
+        <h3>All-Access membership</h3>
+      </div>
+      <ul className="ni-auth-plan__list">
+        <li>
+          <span>Every panel in the catalog</span>
+          <strong>Included</strong>
+        </li>
+        <li>
+          <span>Your website engraved</span>
+          <strong>Included</strong>
+        </li>
+        <li>
+          <span>Commercial license</span>
+          <strong>While subscribed</strong>
+        </li>
+      </ul>
+      <div className="ni-auth-plan__total">
+        <span>Billed monthly</span>
+        <strong>${MEMBERSHIP_PRICE}/mo</strong>
+      </div>
+      <p className="ni-auth-plan__note">
+        Cancel any time and access stops at the end of the month you paid for.
+        Cartoons you already took stay licensed. Packs are yours forever.
+      </p>
+    </aside>
+  );
+}
+
 export function SigninPage() {
   const {
     account,
@@ -1264,6 +1321,8 @@ export function SigninPage() {
     logout,
     stripeEnabled,
     startStripeCheckout,
+    startMembershipCheckout,
+    openBillingPortal,
   } = useAuth();
   const [mode, setMode] = useState<'login' | 'register'>('login');
   const [email, setEmail] = useState('');
@@ -1276,7 +1335,9 @@ export function SigninPage() {
   const [art, setArt] = useState<AuthArt[]>(AUTH_ART_FALLBACK);
 
   const params = new URLSearchParams(window.location.search);
-  const planParam = Number(params.get('plan') ?? '');
+  const planRaw = params.get('plan') ?? '';
+  const wantsMembership = planRaw === 'membership';
+  const planParam = Number(planRaw);
   // `plan=1` is the single cartoon; packs come from PACKS.
   const plan =
     planParam === 1 || PACKS.some((p) => p.size === planParam) ? planParam : null;
@@ -1327,6 +1388,14 @@ export function SigninPage() {
         await register(email, password);
       } else {
         await login(email, password);
+      }
+      if (wantsMembership) {
+        if (!stripeEnabled) {
+          setError('Membership needs card payments, which are not configured yet.');
+          return;
+        }
+        await startMembershipCheckout(); // redirects to Stripe
+        return;
       }
       if (plan) {
         if (stripeEnabled) {
@@ -1406,6 +1475,8 @@ export function SigninPage() {
 
   // Already signed in (e.g. arrived from a plan CTA).
   if (account) {
+    const membership = account.membership;
+    const membershipActive = Boolean(membership?.active);
     return (
       <section className="ni-section ni-section--band ni-auth-page">
         <div className="ni-auth-shell">
@@ -1435,8 +1506,18 @@ export function SigninPage() {
 
               <ul className="ni-auth-account__meta">
                 <li>
+                  <span>Membership</span>
+                  <strong>
+                    {membershipActive
+                      ? 'Active — all access'
+                      : membership?.status === 'past_due'
+                        ? 'Payment failed'
+                        : 'Not a member'}
+                  </strong>
+                </li>
+                <li>
                   <span>Plan tier</span>
-                  <strong>{account.tier}-cartoon</strong>
+                  <strong>{account.tier ? `${account.tier}-cartoon` : '—'}</strong>
                 </li>
                 <li>
                   <span>URL engraving</span>
@@ -1447,6 +1528,57 @@ export function SigninPage() {
                   <strong>Commercial</strong>
                 </li>
               </ul>
+
+              {membership && membership.status !== 'none' && (
+                <div className="ni-auth-offer">
+                  <h3>
+                    {membershipActive ? 'Your membership' : 'Your membership has ended'}
+                  </h3>
+                  <p>
+                    {membershipActive
+                      ? `Every panel is included while you are subscribed.${
+                          membership.current_period_end
+                            ? ` Next payment ${new Date(
+                                membership.current_period_end,
+                              ).toLocaleDateString()}.`
+                            : ''
+                        }${
+                          membership.cancel_at_period_end
+                            ? ' It will not renew.'
+                            : ''
+                        }`
+                      : 'Subscribe again to take panels without spending credits.'}
+                  </p>
+                  {error && <p className="ni-auth-error">{error}</p>}
+                  <button
+                    type="button"
+                    className="ni-btn ni-btn--outline ni-auth-submit"
+                    onClick={() => void openBillingPortal()}
+                  >
+                    Manage or cancel membership
+                  </button>
+                </div>
+              )}
+
+              {wantsMembership && !membershipActive && (
+                <div className="ni-auth-offer">
+                  <h3>Become a member</h3>
+                  <p>
+                    {stripeEnabled
+                      ? `$${MEMBERSHIP_PRICE} a month for every panel in the catalog. Cancel any time.`
+                      : 'Card payments are not configured yet.'}
+                  </p>
+                  {error && <p className="ni-auth-error">{error}</p>}
+                  <button
+                    type="button"
+                    className="ni-btn ni-btn--primary ni-auth-submit"
+                    onClick={() => void startMembershipCheckout()}
+                    disabled={busy}
+                  >
+                    {busy ? 'Redirecting…' : `Subscribe — $${MEMBERSHIP_PRICE}/mo`}
+                  </button>
+                </div>
+              )}
 
               {plan && (
                 <div className="ni-auth-offer">
@@ -1497,16 +1629,20 @@ export function SigninPage() {
             <div className="ni-auth-card ni-auth-card--wide">
               <div className="ni-auth-card__head">
                 <h2 className="ni-auth-card__title">
-                  {plan
-                    ? `Get ${plan === 1 ? 'your cartoon' : `the ${plan}-cartoon pack`}`
-                    : mode === 'register'
-                      ? 'Create your account'
-                      : 'Welcome back'}
+                  {wantsMembership
+                    ? 'Become a member'
+                    : plan
+                      ? `Get ${plan === 1 ? 'your cartoon' : `the ${plan}-cartoon pack`}`
+                      : mode === 'register'
+                        ? 'Create your account'
+                        : 'Welcome back'}
                 </h2>
                 <p>
-                  {plan
-                    ? `Sign in or create an account to add ${creditsLabel(PACK_PRICING[plan].credits)}${stripeEnabled ? ' through secure Stripe checkout' : ''}.`
-                    : 'Your credits, downloads, and engraved orders live here.'}
+                  {wantsMembership
+                    ? `Sign in or create an account, then subscribe for $${MEMBERSHIP_PRICE} a month. Cancel any time.`
+                    : plan
+                      ? `Sign in or create an account to add ${creditsLabel(PACK_PRICING[plan].credits)}${stripeEnabled ? ' through secure Stripe checkout' : ''}.`
+                      : 'Your credits, downloads, and engraved orders live here.'}
                 </p>
               </div>
 
@@ -1607,17 +1743,21 @@ export function SigninPage() {
                 >
                   {busy
                     ? 'Working…'
-                    : mode === 'register'
-                      ? plan
-                        ? stripeEnabled
-                          ? `Create account & pay with Stripe — $${PACK_PRICING[plan].price.toLocaleString()}`
-                          : `Create account & subscribe — $${PACK_PRICING[plan].price.toLocaleString()}`
-                        : 'Create account'
-                      : plan
-                        ? stripeEnabled
-                          ? 'Sign in & pay with Stripe'
-                          : 'Sign in & subscribe'
-                        : 'Sign in'}
+                    : wantsMembership
+                      ? stripeEnabled
+                        ? `Sign in & subscribe — $${MEMBERSHIP_PRICE}/mo`
+                        : 'Sign in'
+                      : mode === 'register'
+                        ? plan
+                          ? stripeEnabled
+                            ? `Create account & pay with Stripe — $${PACK_PRICING[plan].price.toLocaleString()}`
+                            : `Create account & subscribe — $${PACK_PRICING[plan].price.toLocaleString()}`
+                          : 'Create account'
+                        : plan
+                          ? stripeEnabled
+                            ? 'Sign in & pay with Stripe'
+                            : 'Sign in & subscribe'
+                          : 'Sign in'}
                 </button>
               </form>
 
@@ -1639,6 +1779,7 @@ export function SigninPage() {
               </p>
             </div>
 
+            {wantsMembership && <AuthMembershipSummary />}
             {plan && <AuthPlanSummary plan={plan} />}
           </div>
         </div>
