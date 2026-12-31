@@ -196,10 +196,6 @@ export function Header({ onSearch }: { onSearch?: () => void }) {
                 Sign in
               </a>
             )}
-            <a className="ni2-btn ni2-btn--ink ni2-btn--sm" href="/cartoon">
-              Get a cartoon — $20
-              <Icon name="arrowRight" size={17} />
-            </a>
             <button
               type="button"
               className="ni2-burger"
@@ -244,14 +240,6 @@ export function Header({ onSearch }: { onSearch?: () => void }) {
           ))}
         </nav>
         <div className="ni2-mobile-menu__foot">
-          <a
-            className="ni2-btn ni2-btn--lime"
-            href="/cartoon"
-            onClick={() => setMenuOpen(false)}
-          >
-            Get a cartoon — $20
-            <Icon name="arrowRight" size={18} />
-          </a>
           {account ? (
             <>
               <span className="ni2-mobile-menu__account">

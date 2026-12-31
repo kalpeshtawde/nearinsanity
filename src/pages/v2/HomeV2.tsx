@@ -826,10 +826,6 @@ function Business() {
           </div>
 
           <div className="ni2-biz__actions">
-            <a className="ni2-btn ni2-btn--ink" href="/cartoon">
-              Get a cartoon — $20
-              <Icon name="arrowRight" size={18} />
-            </a>
             <a className="ni2-btn ni2-btn--outline" href="/contact">
               Request a custom cartoon
             </a>
