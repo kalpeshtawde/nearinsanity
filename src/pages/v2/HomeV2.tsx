@@ -826,6 +826,9 @@ function Business() {
           </div>
 
           <div className="ni2-biz__actions">
+            <a className="ni2-btn ni2-btn--ink" href="/gallery">
+              Browse all cartoons
+            </a>
             <a className="ni2-btn ni2-btn--outline" href="/contact">
               Request a custom cartoon
             </a>
