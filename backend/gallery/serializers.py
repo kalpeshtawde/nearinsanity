@@ -27,6 +27,9 @@ class GalleryImageSerializer(serializers.ModelSerializer):
     category_display = serializers.CharField(
         source="get_category_display", read_only=True
     )
+    # True when the signed-in caller already owns this cartoon; the gallery
+    # hides the buy action for those.
+    owned = serializers.SerializerMethodField()
     # ModelSerializer drops the model's `default=True` for BooleanFields —
     # declare it explicitly so new uploads are published by default.
     is_published = serializers.BooleanField(default=True)
@@ -47,10 +50,15 @@ class GalleryImageSerializer(serializers.ModelSerializer):
             "is_published",
             "show_on_homepage",
             "show_in_hero",
+            "owned",
             "created_at",
             "updated_at",
         )
         read_only_fields = ("id", "created_at", "updated_at")
+
+    def get_owned(self, obj: GalleryImage) -> bool:
+        owned_ids = self.context.get("owned_ids")
+        return bool(owned_ids) and obj.id in owned_ids
 
     def get_image_url(self, obj: GalleryImage) -> Optional[str]:
         request = self.context.get("request")

@@ -8,6 +8,7 @@ import {
   ContactPage,
   GalleryPage,
   HomePage,
+  LibraryPage,
   OfferPage,
   PricingPage,
   SelectionBar,
@@ -73,6 +74,7 @@ function StripeReturnBanner() {
 function renderPage(route: string) {
   if (route === 'gallery') return <GalleryPage />;
   if (route === 'checkout') return <CheckoutPage />;
+  if (route === 'account') return <LibraryPage />;
   if (route === 'pricing') return <PricingPage />;
   if (route === 'signin') return <SigninPage />;
   if (route === 'contact') return <ContactPage />;

@@ -15,6 +15,7 @@ function parseRouteFromPath(): string {
   if (path === '/' || path === '/v2' || path === '/home-v2') return 'v2';
   if (path === '/gallery') return 'gallery';
   if (path === '/checkout') return 'checkout';
+  if (path === '/account') return 'account';
   if (path === '/pricing') return 'pricing';
   if (path === '/signin') return 'signin';
   if (path === '/contact') return 'contact';

@@ -181,23 +181,31 @@ function seoForRoute(route: string): PageSeo {
     };
   }
 
-  if (route === 'signin' || route === 'checkout') {
+  if (route === 'signin' || route === 'checkout' || route === 'account') {
     const path = `/${route}`;
+    const copy = {
+      signin: {
+        title: 'Sign in — Near Insanity',
+        description: 'Sign in to use your credits and check out cartoons.',
+      },
+      checkout: {
+        title: 'Checkout — Near Insanity',
+        description: 'Review your cartoon selection and complete checkout.',
+      },
+      account: {
+        title: 'Your cartoons — Near Insanity',
+        description: 'Your downloads, credits, and past orders.',
+      },
+    }[route];
     return {
-      title:
-        route === 'signin'
-          ? 'Sign in — Near Insanity'
-          : 'Checkout — Near Insanity',
-      description:
-        route === 'signin'
-          ? 'Sign in to use your credits and check out cartoons.'
-          : 'Review your cartoon selection and complete checkout.',
+      title: copy.title,
+      description: copy.description,
       path,
       noindex: true,
       schema: {
         '@context': 'https://schema.org',
         '@type': 'WebPage',
-        name: route === 'signin' ? 'Sign in — Near Insanity' : 'Checkout — Near Insanity',
+        name: copy.title,
         url: `${SITE}${path}`,
       },
     };

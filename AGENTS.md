@@ -43,6 +43,10 @@ exercise the simulated-credits path wrap the class in
   stops promising a message (it reads `welcome_email_sent` from the claim
   response), so a half-configured deploy cannot tell a buyer to check an inbox
   that will never receive anything.
+- **Ownership is `OrderItem`.** A cartoon a customer owns is an `OrderItem`
+  row joined to their `Order` — do not add a second entitlement table. The
+  library page, the download endpoints, the gallery's `owned` flag and the
+  checkout's "already in your library" guard all read that one source.
 - **Guest checkout is the default purchase path.** Anonymous buyers go straight
   to Stripe (`/api/v1/stripe/guest-checkout-session/`); the account is created
   from the email Stripe collected and claimed once at
@@ -63,5 +67,7 @@ exercise the simulated-credits path wrap the class in
 | Prices (frontend) | `src/pages/cartoon-data.ts` |
 | Prices + plans (backend) | `backend/gallery/plans.py` |
 | Checkout / Stripe / webhooks | `backend/gallery/views.py` |
+| Library (owned + downloads) | `backend/gallery/views.py` (`LibraryView`), `src/pages/library-api.ts` |
+| Account page | `LibraryPage` in `src/pages/cartoon-pages.tsx` (`/account`) |
 | Welcome + password email | `backend/gallery/emails.py` |
 | Models, newsletter list | `backend/gallery/models.py` |

@@ -20,6 +20,8 @@ export interface Cartoon {
   alt: string;
   /** Absolute image URL from the gallery API; bypasses the local-file probe. */
   imageUrl?: string;
+  /** True when the signed-in account already bought this cartoon. */
+  owned?: boolean;
 }
 
 // The supplied cartoons. "Too Much to Dream" is the featured bedroom cartoon;

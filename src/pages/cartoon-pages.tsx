@@ -8,6 +8,13 @@ import {
 import { useAuth } from './auth';
 import { useSelection } from './selection';
 import {
+  downloadFile,
+  fetchLibrary,
+  libraryDownloadAllUrl,
+  libraryDownloadUrl,
+  type LibraryItem,
+} from './library-api';
+import {
   ART_BASE,
   CARTOONS,
   COLLAGE_ASSETS,
@@ -101,6 +108,9 @@ function CartoonCard({
   onBuy,
   buyLabel,
   buying = false,
+  owned = false,
+  onDownload,
+  downloading = false,
 }: {
   cartoon: Cartoon;
   resolved: Record<string, Resolution>;
@@ -113,9 +123,13 @@ function CartoonCard({
   onBuy?: () => void;
   buyLabel?: string;
   buying?: boolean;
+  owned?: boolean;
+  onDownload?: () => void;
+  downloading?: boolean;
 }) {
   return (
-    <div className={`ni-card-wrap${onBuy ? ' ni-card-wrap--buy' : ''}`}>
+    <div className={`ni-card-wrap${onBuy || onDownload ? ' ni-card-wrap--buy' : ''}`}>
+      {owned && <span className="ni-owned-tag">Purchased</span>}
       <button type="button" className={`ni-card ${className}`} onClick={onOpen}>
         <span className="ni-card__frame">
           {isMissing(cartoon, resolved) ? (
@@ -157,6 +171,17 @@ function CartoonCard({
           aria-label={`Buy ${cartoon.title}`}
         >
           {buying ? 'Opening checkout…' : buyLabel ?? `Buy this cartoon — $${PER_CARTOON_PRICE}`}
+        </button>
+      )}
+      {onDownload && (
+        <button
+          type="button"
+          className="ni-card__buy-btn ni-card__buy-btn--owned"
+          onClick={onDownload}
+          disabled={downloading}
+          aria-label={`Download ${cartoon.title}`}
+        >
+          {downloading ? 'Preparing…' : 'Download'}
         </button>
       )}
     </div>
@@ -283,18 +308,26 @@ export function GalleryPage() {
   const [cartoons, setCartoons] = useState<Cartoon[]>(CARTOONS);
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
   const lastFocused = useRef<HTMLElement | null>(null);
-  const { isSelected, toggle } = useSelection();
-  const { account, stripeEnabled, startGuestCheckout } = useAuth();
+  const { isSelected, toggle, remove } = useSelection();
+  const { account, token, stripeEnabled, startGuestCheckout } = useAuth();
   const [buyingId, setBuyingId] = useState<string | null>(null);
+  const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const [buyError, setBuyError] = useState<string | null>(null);
 
   // Load published images from the backend; keep the bundled list as a
-  // fallback when the API is unreachable.
+  // fallback when the API is unreachable. Re-runs after sign-in so the
+  // `owned` flags arrive with the token.
   useEffect(() => {
     let alive = true;
-    fetchGalleryCartoons()
+    fetchGalleryCartoons(token)
       .then((items) => {
-        if (alive && items.length > 0) setCartoons(items);
+        if (!alive || items.length === 0) return;
+        setCartoons(items);
+        // A bought cartoon cannot be bought again, so drop it from the
+        // selection the checkout would otherwise try to charge for.
+        items
+          .filter((item) => item.owned)
+          .forEach((item) => remove(item.id));
       })
       .catch(() => {
         /* API unavailable — static fallback stays in place */
@@ -302,7 +335,7 @@ export function GalleryPage() {
     return () => {
       alive = false;
     };
-  }, []);
+  }, [token, remove]);
 
   const handleImgError = (cartoon: Cartoon) => {
     setResolved((prev) => advanceResolution(prev, cartoon.id));
@@ -340,6 +373,23 @@ export function GalleryPage() {
     account && account.credits > 0
       ? 'Use 1 credit'
       : `Buy this cartoon — $${PER_CARTOON_PRICE}`;
+
+  /** Already bought: hand over the file instead of selling it again. */
+  const downloadCartoon = async (cartoon: Cartoon) => {
+    setBuyError(null);
+    setDownloadingId(cartoon.id);
+    try {
+      await downloadFile(
+        libraryDownloadUrl(cartoon.id),
+        token,
+        `${cartoon.title}.jpg`,
+      );
+    } catch (err) {
+      setBuyError(err instanceof Error ? err.message : 'Download failed.');
+    } finally {
+      setDownloadingId(null);
+    }
+  };
 
   const openLightbox = (index: number) => {
     lastFocused.current = document.activeElement as HTMLElement | null;
@@ -383,10 +433,17 @@ export function GalleryPage() {
               onError={() => handleImgError(cartoon)}
               onOpen={() => openLightbox(i)}
               selected={isSelected(cartoon.id)}
-              onToggle={() => toggle(cartoon)}
-              onBuy={() => void buyCartoon(cartoon)}
+              onToggle={cartoon.owned ? undefined : () => toggle(cartoon)}
+              onBuy={
+                cartoon.owned ? undefined : () => void buyCartoon(cartoon)
+              }
               buyLabel={buyLabel()}
               buying={buyingId === cartoon.id}
+              owned={cartoon.owned}
+              onDownload={
+                cartoon.owned ? () => void downloadCartoon(cartoon) : undefined
+              }
+              downloading={downloadingId === cartoon.id}
             />
           ))}
         </div>
@@ -463,30 +520,23 @@ function isCatalogId(id: string): boolean {
  * Landing screen for a guest who has just paid.
  *
  * The session id in the URL is the receipt: it is exchanged for an account and
- * a token exactly once, so the buyer can go straight to picking cartoons
- * without ever filling in a signup form. Setting a password is optional — it is
- * only needed to sign in again from another browser.
+ * a token exactly once. On success the buyer is sent straight to their account,
+ * which is where the downloads live and where the "set a password" prompt
+ * waits — so there is no intermediate screen to skip past.
  */
 function GuestClaim({ sessionId }: { sessionId: string }) {
-  const { account, claimPurchase, setPassword, refresh } = useAuth();
-  const { selected } = useSelection();
+  const { account, claimPurchase } = useAuth();
   const [state, setState] = useState<
-    'claiming' | 'claimed' | 'existing' | 'already' | 'pending' | 'error'
-  >(account ? 'claimed' : 'claiming');
+    'claiming' | 'existing' | 'already' | 'pending' | 'error'
+  >('claiming');
   const [email, setEmail] = useState(account?.email ?? '');
-  const [credits, setCredits] = useState(account?.credits ?? 0);
-  const [emailed, setEmailed] = useState(false);
   const [detail, setDetail] = useState('');
-  const [password, setPasswordValue] = useState('');
-  const [pwState, setPwState] = useState<'idle' | 'saving' | 'saved'>('idle');
-  const [pwError, setPwError] = useState<string | null>(null);
   const attempted = useRef(false);
 
   useEffect(() => {
-    // Already signed in (a refresh of this URL, or a second tab): the credits
-    // are on the account, so just re-read the balance.
+    // Already signed in — a reload of this URL, or a second tab.
     if (account) {
-      void refresh();
+      window.location.replace('/account');
       return;
     }
     // React 18 StrictMode runs effects twice in development; the session may
@@ -497,11 +547,10 @@ function GuestClaim({ sessionId }: { sessionId: string }) {
     claimPurchase(sessionId)
       .then((res) => {
         if (res.status === 'claimed') {
-          setState('claimed');
-          setEmail(res.email);
-          setCredits(res.credits);
-          setEmailed(res.welcomeEmailSent);
-        } else if (res.status === 'existing_account') {
+          window.location.replace('/account');
+          return;
+        }
+        if (res.status === 'existing_account') {
           setState('existing');
           setEmail(res.email);
         } else if (res.status === 'already_claimed') {
@@ -518,15 +567,15 @@ function GuestClaim({ sessionId }: { sessionId: string }) {
           err instanceof Error ? err.message : 'Could not confirm that purchase.',
         );
       });
-  }, [account, claimPurchase, refresh, sessionId]);
+  }, [account, claimPurchase, sessionId]);
 
   if (state === 'claiming') {
     return (
       <section className="ni-section ni-section--band ni-page-head">
         <SectionHeading
           kicker="Checkout"
-          title="Confirming your payment…"
-          blurb="One moment while we set up your account."
+          title="Setting up your account…"
+          blurb="One moment — your cartoons are on the way."
         />
       </section>
     );
@@ -586,112 +635,17 @@ function GuestClaim({ sessionId }: { sessionId: string }) {
     );
   }
 
-  if (state === 'existing') {
-    return (
-      <section className="ni-section ni-section--band ni-page-head">
-        <SectionHeading
-          kicker="Payment received"
-          title="Credits added to your account."
-          blurb={`${email} already had an account, so the credits went there. Sign in with your usual password.`}
-        />
-        <div className="ni-auth-actions">
-          <a className="ni-btn ni-btn--primary" href="/signin">
-            Sign in <span aria-hidden="true">→</span>
-          </a>
-        </div>
-      </section>
-    );
-  }
-
-  // Only offer the checkout shortcut when the credits cover what is already
-  // ticked — otherwise the buyer would land on "you need more credits".
-  const canCheckOutNow = selected.length > 0 && selected.length <= credits;
-
-  const savePassword = async (e: FormEvent) => {
-    e.preventDefault();
-    if (password.length < 8) {
-      setPwError('Use at least 8 characters.');
-      return;
-    }
-    setPwError(null);
-    setPwState('saving');
-    try {
-      await setPassword(password);
-      setPwState('saved');
-      setPasswordValue('');
-    } catch (err) {
-      setPwState('idle');
-      setPwError(
-        err instanceof Error ? err.message : 'Could not save that password.',
-      );
-    }
-  };
-
   return (
     <section className="ni-section ni-section--band ni-page-head">
       <SectionHeading
         kicker="Payment received"
-        title="You're in."
-        blurb={`${credits} credit${credits === 1 ? '' : 's'} are on ${email}. One credit buys one cartoon, with your website engraved.`}
+        title="Credits added to your account."
+        blurb={`${email} already had an account, so the credits went there. Sign in with your usual password.`}
       />
-
-      <div className="ni-auth-card ni-auth-card--wide">
-        <div className="ni-auth-card__head">
-          <h2 className="ni-auth-card__title">Keep this account</h2>
-          <p>
-            {emailed
-              ? `We've emailed a sign-in link to ${email}. It also lets you set a password — or set one here now.`
-              : 'You can start picking cartoons right now. Set a password if you want to sign in again from another browser — without one, this browser is the only way back in.'}
-          </p>
-        </div>
-
-        <form className="ni-auth-form" onSubmit={savePassword}>
-          <div className="ni-auth-field">
-            <label htmlFor="ni-claim-email">Email</label>
-            <input id="ni-claim-email" type="email" value={email} readOnly />
-          </div>
-          <div className="ni-auth-field">
-            <label htmlFor="ni-claim-password">Password</label>
-            <input
-              id="ni-claim-password"
-              type="password"
-              value={password}
-              onChange={(e) => setPasswordValue(e.target.value)}
-              autoComplete="new-password"
-              minLength={8}
-              placeholder="At least 8 characters"
-            />
-          </div>
-          {pwError && (
-            <p className="ni-auth-error" role="alert">
-              {pwError}
-            </p>
-          )}
-          {pwState === 'saved' && (
-            <p className="ni-auth-hint">
-              Password saved. You can sign in with this email from any browser.
-            </p>
-          )}
-          <button
-            type="submit"
-            className="ni-btn ni-btn--outline ni-auth-submit"
-            disabled={pwState === 'saving' || !password}
-          >
-            {pwState === 'saving' ? 'Saving…' : 'Set password'}
-          </button>
-        </form>
-
-        <div className="ni-auth-actions">
-          <a
-            className="ni-btn ni-btn--primary"
-            href={canCheckOutNow ? '/checkout' : '/gallery'}
-          >
-            {canCheckOutNow
-              ? `Check out ${selected.length} cartoon${selected.length === 1 ? '' : 's'}`
-              : 'Pick your cartoons'}{' '}
-            <span aria-hidden="true">→</span>
-          </a>
-        </div>
+      <div className="ni-auth-actions">
+        <a className="ni-btn ni-btn--primary" href="/signin">
+          Sign in <span aria-hidden="true">→</span>
+        </a>
       </div>
     </section>
   );
@@ -1800,6 +1754,243 @@ function ResetPasswordPanel({ uid, token }: { uid: string; token: string }) {
           </p>
         </form>
       </div>
+    </section>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Account / library                                                   */
+/* ------------------------------------------------------------------ */
+
+/**
+ * The signed-in account: what has been bought, and the files.
+ *
+ * This is where a guest buyer lands straight after paying, so it carries the
+ * "set a password" prompt rather than burying it in a settings page.
+ */
+export function LibraryPage() {
+  const { account, token, loading, setPassword } = useAuth();
+  const [items, setItems] = useState<LibraryItem[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [downloadingId, setDownloadingId] = useState<string | null>(null);
+  const [zipping, setZipping] = useState(false);
+  const [password, setPasswordValue] = useState('');
+  const [pwState, setPwState] = useState<'idle' | 'saving' | 'saved'>('idle');
+  const [pwError, setPwError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!token) {
+      setItems([]);
+      return;
+    }
+    let alive = true;
+    fetchLibrary(token)
+      .then((data) => {
+        if (alive) setItems(data.items);
+      })
+      .catch((err) => {
+        if (!alive) return;
+        setError(
+          err instanceof Error ? err.message : 'Could not load your library.',
+        );
+        setItems([]);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [token]);
+
+  const download = async (item: LibraryItem) => {
+    setError(null);
+    setDownloadingId(item.id);
+    try {
+      await downloadFile(item.download_url, token, `${item.title}.jpg`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Download failed.');
+    } finally {
+      setDownloadingId(null);
+    }
+  };
+
+  const downloadAll = async () => {
+    setError(null);
+    setZipping(true);
+    try {
+      await downloadFile(
+        libraryDownloadAllUrl(),
+        token,
+        'near-insanity-cartoons.zip',
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Download failed.');
+    } finally {
+      setZipping(false);
+    }
+  };
+
+  const savePassword = async (e: FormEvent) => {
+    e.preventDefault();
+    if (password.length < 8) {
+      setPwError('Use at least 8 characters.');
+      return;
+    }
+    setPwError(null);
+    setPwState('saving');
+    try {
+      await setPassword(password);
+      setPwState('saved');
+      setPasswordValue('');
+    } catch (err) {
+      setPwState('idle');
+      setPwError(
+        err instanceof Error ? err.message : 'Could not save that password.',
+      );
+    }
+  };
+
+  if (loading) {
+    return (
+      <section className="ni-section ni-section--band ni-page-head">
+        <SectionHeading
+          kicker="Your account"
+          title="Loading your cartoons…"
+          blurb="One moment."
+        />
+      </section>
+    );
+  }
+
+  if (!token || !account) {
+    return (
+      <section className="ni-section ni-section--band ni-page-head">
+        <SectionHeading
+          kicker="Your account"
+          title="Sign in to see your cartoons."
+          blurb="Downloads, credits and past orders live on your account."
+        />
+        <div className="ni-auth-actions">
+          <a className="ni-btn ni-btn--primary" href="/signin">
+            Sign in <span aria-hidden="true">→</span>
+          </a>
+          <a className="ni-btn ni-btn--outline" href="/gallery">
+            Browse the gallery
+          </a>
+        </div>
+      </section>
+    );
+  }
+
+  const count = items?.length ?? 0;
+  const needsPassword = account.has_password === false;
+
+  return (
+    <section className="ni-section ni-section--band ni-page-head">
+      <SectionHeading
+        kicker="Your account"
+        title="Your cartoons."
+        blurb={`${account.email} · ${account.credits} credit${
+          account.credits === 1 ? '' : 's'
+        } left. Everything you have bought is here to download, forever.`}
+      />
+
+      {needsPassword && (
+        <div className="ni-auth-card ni-auth-card--wide">
+          <div className="ni-auth-card__head">
+            <h2 className="ni-auth-card__title">
+              {pwState === 'saved' ? 'Password saved' : 'Set a password'}
+            </h2>
+            <p>
+              {pwState === 'saved'
+                ? 'You can now sign in with this email from any browser. Keep the password somewhere safe — Bob can reset it if you lose it.'
+                : 'This account was created when you paid. Without a password you can only sign in from this browser.'}
+            </p>
+          </div>
+          {pwState !== 'saved' && (
+            <form className="ni-auth-form" onSubmit={savePassword}>
+              <div className="ni-auth-field">
+                <label htmlFor="ni-library-password">Password</label>
+                <input
+                  id="ni-library-password"
+                  type="password"
+                  value={password}
+                  onChange={(e) => setPasswordValue(e.target.value)}
+                  autoComplete="new-password"
+                  minLength={8}
+                  placeholder="At least 8 characters"
+                />
+              </div>
+              {pwError && (
+                <p className="ni-auth-error" role="alert">
+                  {pwError}
+                </p>
+              )}
+              <button
+                type="submit"
+                className="ni-btn ni-btn--outline ni-auth-submit"
+                disabled={pwState === 'saving' || !password}
+              >
+                {pwState === 'saving' ? 'Saving…' : 'Set password'}
+              </button>
+            </form>
+          )}
+        </div>
+      )}
+
+      <div className="ni-library__bar">
+        <span>
+          {count} cartoon{count === 1 ? '' : 's'} in your library
+        </span>
+        <button
+          type="button"
+          className="ni-btn ni-btn--primary"
+          onClick={() => void downloadAll()}
+          disabled={count === 0 || zipping}
+        >
+          {zipping ? 'Packing…' : 'Download all'}
+        </button>
+      </div>
+
+      {error && (
+        <p className="ni-auth-error" role="alert">
+          {error}
+        </p>
+      )}
+
+      {items === null ? (
+        <p className="ni-gallery-note">Loading your cartoons…</p>
+      ) : count === 0 ? (
+        <p className="ni-gallery-note">
+          Nothing here yet. <a href="/gallery">Pick a cartoon</a> and it appears
+          here with a download.
+        </p>
+      ) : (
+        <div className="ni-gallery">
+          {items.map((item) => (
+            <div className="ni-card-wrap ni-card-wrap--buy" key={item.id}>
+              <div className="ni-card">
+                <span className="ni-card__frame">
+                  {item.image_url && (
+                    <img src={item.image_url} alt={item.title} loading="lazy" />
+                  )}
+                </span>
+                <span className="ni-card__caption">
+                  <span className="ni-card__title">{item.title}</span>
+                  {item.tag && <span className="ni-card__tag">{item.tag}</span>}
+                </span>
+              </div>
+              <button
+                type="button"
+                className="ni-card__buy-btn ni-card__buy-btn--owned"
+                onClick={() => void download(item)}
+                disabled={downloadingId === item.id}
+                aria-label={`Download ${item.title}`}
+              >
+                {downloadingId === item.id ? 'Preparing…' : 'Download'}
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
     </section>
   );
 }

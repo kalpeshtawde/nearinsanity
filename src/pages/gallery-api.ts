@@ -22,6 +22,8 @@ export interface GalleryImageDto {
   alt_text: string;
   is_published: boolean;
   show_in_hero: boolean;
+  /** True when the caller is signed in and already bought this cartoon. */
+  owned: boolean;
   created_at: string;
   updated_at: string;
 }
@@ -43,6 +45,7 @@ function toCartoon(dto: GalleryImageDto): Cartoon | null {
     alt: dto.alt_text || dto.title,
     base: '',
     imageUrl: dto.image_url,
+    owned: Boolean(dto.owned),
   };
 }
 
@@ -53,7 +56,9 @@ function toCartoon(dto: GalleryImageDto): Cartoon | null {
  * Follows DRF's `next` links: the API paginates at 50, so reading only the
  * first page would silently hide every cartoon after the fiftieth.
  */
-export async function fetchGalleryCartoons(): Promise<Cartoon[]> {
+export async function fetchGalleryCartoons(
+  token?: string | null,
+): Promise<Cartoon[]> {
   const results: GalleryImageDto[] = [];
   let url: string | null = `${API_BASE}/api/v1/gallery/`;
 
@@ -61,7 +66,11 @@ export async function fetchGalleryCartoons(): Promise<Cartoon[]> {
     const res = await fetch(url, {
       // Public endpoint — no cookies needed (avoids session/CSRF interference).
       credentials: 'omit',
-      headers: { Accept: 'application/json' },
+      headers: {
+        Accept: 'application/json',
+        // Signed-in callers get `owned` on each row.
+        ...(token ? { Authorization: `Token ${token}` } : {}),
+      },
     });
     if (!res.ok) throw new Error(`gallery API responded ${res.status}`);
     const data = (await res.json()) as GalleryListResponse;

@@ -1372,6 +1372,57 @@ export const NI_CSS = `
   cursor: not-allowed;
 }
 
+/* An owned cartoon: the download replaces the buy action. */
+.ni-card__buy-btn--owned {
+  background: var(--ni-ink);
+  color: var(--ni-paper-light);
+}
+
+/* "Purchased" pill on a cartoon the account already owns. */
+.ni-owned-tag {
+  position: absolute;
+  top: 22px;
+  left: 22px;
+  z-index: 3;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: var(--ni-ink);
+  color: var(--ni-paper-light);
+  font-size: 0.7rem;
+  font-weight: 800;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  box-shadow: 2px 2px 0 rgba(38, 32, 26, 0.3);
+}
+
+/* Library header: count on the left, "download all" on the right. */
+.ni-library__bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  margin: 6px 0 26px;
+  padding: 14px 18px;
+  border: 2px solid var(--ni-ink);
+  border-radius: 6px;
+  background: var(--ni-paper-light);
+  box-shadow: var(--ni-shadow);
+  font-weight: 700;
+}
+
+@media (max-width: 560px) {
+  .ni-library__bar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .ni-library__bar .ni-btn {
+    justify-content: center;
+    width: 100%;
+  }
+}
+
 /* Floating selection bar (bottom center, visible once items are picked). */
 .ni-select-bar {
   position: fixed;

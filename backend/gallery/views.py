@@ -1,10 +1,13 @@
 from __future__ import annotations
 
 import logging
+import tempfile
+import zipfile
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.contrib.auth.tokens import default_token_generator
+from django.http import FileResponse
 from django.shortcuts import get_object_or_404
 from django.utils.encoding import force_str
 from django.utils.http import urlsafe_base64_decode
@@ -13,17 +16,38 @@ from rest_framework.permissions import IsAdminUser
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from .models import GalleryImage, Subscription
+from .models import GalleryImage, OrderItem, Subscription
 from .serializers import AdminGalleryImageSerializer, GalleryImageSerializer
 
 logger = logging.getLogger(__name__)
 
 
+def _owned_image_ids(user) -> set:
+    """IDs of the cartoons this account has already bought."""
+    return set(
+        OrderItem.objects.filter(order__user=user).values_list("image_id", flat=True)
+    )
+
+
 class GalleryListView(generics.ListAPIView):
-    """Public, read-only list of published gallery images."""
+    """Public, read-only list of published gallery images.
+
+    Signed-in callers also get `owned` on each row, so the gallery can mark
+    what is already in their library instead of offering to sell it twice.
+    """
 
     serializer_class = GalleryImageSerializer
     queryset = GalleryImage.objects.filter(is_published=True)
+
+    def get_serializer_context(self):
+        context = super().get_serializer_context()
+        user = getattr(self.request, "user", None)
+        context["owned_ids"] = (
+            _owned_image_ids(user)
+            if user is not None and user.is_authenticated
+            else set()
+        )
+        return context
 
 
 class GalleryDetailView(generics.RetrieveAPIView):
@@ -173,6 +197,9 @@ def _user_payload(user) -> dict:
         "credits": account.balance,
         "tier": account.tier,
         "membership": _membership_payload(user),
+        # A guest account starts without one; the account page nags until it
+        # is set, because otherwise the browser token is the only way in.
+        "has_password": user.has_usable_password(),
     }
 
 
@@ -383,6 +410,25 @@ class CheckoutView(APIView):
             )
 
         count = len(images)
+        already_owned = set(
+            OrderItem.objects.filter(
+                order__user=request.user, image_id__in=image_ids
+            ).values_list("image_id", flat=True)
+        )
+        if already_owned:
+            # Buying the same panel twice spends a credit for nothing; the
+            # gallery hides the buy action, this catches a stale selection.
+            return Response(
+                {
+                    "detail": (
+                        "Some of those cartoons are already in your library — "
+                        "download them from your account instead."
+                    ),
+                    "owned_ids": [str(image_id) for image_id in already_owned],
+                },
+                status=400,
+            )
+
         with transaction.atomic():
             account, _ = CreditAccount.objects.select_for_update().get_or_create(
                 user=request.user
@@ -425,6 +471,130 @@ class CheckoutView(APIView):
         return Response(
             {"order": OrderSerializer(order).data, "credits": account.balance},
             status=201,
+        )
+
+
+# ---------------------------------------------------------------------------
+# Library — what this account already owns
+# ---------------------------------------------------------------------------
+
+def _download_filename(image: GalleryImage) -> str:
+    """A tidy attachment name: the slug, with the stored file's extension."""
+    stored = image.image.name if image.image else ""
+    suffix = ""
+    if "." in stored.rsplit("/", 1)[-1]:
+        suffix = "." + stored.rsplit(".", 1)[-1]
+    return f"{(image.slug or 'near-insanity-cartoon')}{suffix}"
+
+
+def _library_rows(user) -> list[OrderItem]:
+    """One row per owned cartoon, newest purchase first.
+
+    A cartoon bought twice (before the checkout guard existed) appears once,
+    with the most recent order's date.
+    """
+    rows: list[OrderItem] = []
+    seen: set = set()
+    for item in (
+        OrderItem.objects.filter(order__user=user)
+        .select_related("image", "order")
+        .order_by("-order__created_at", "image__title")
+    ):
+        if item.image_id in seen:
+            continue
+        seen.add(item.image_id)
+        rows.append(item)
+    return rows
+
+
+class LibraryView(APIView):
+    """Everything the signed-in account has bought, with download links."""
+
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        rows = _library_rows(request.user)
+        items = []
+        for item in rows:
+            image = item.image
+            items.append(
+                {
+                    "id": str(image.id),
+                    "title": image.title,
+                    "tag": image.tag,
+                    "image_url": (
+                        request.build_absolute_uri(image.image.url)
+                        if image.image
+                        else None
+                    ),
+                    "download_url": request.build_absolute_uri(
+                        f"/api/v1/library/{image.id}/download/"
+                    ),
+                    "purchased_at": item.order.created_at,
+                }
+            )
+        return Response({"count": len(items), "items": items})
+
+
+class LibraryDownloadView(APIView):
+    """Download one owned cartoon as an attachment.
+
+    The gallery images are served publicly, so this does not make the artwork
+    secret — it makes "download" a real, entitled action with a proper filename
+    instead of a right-click on a preview.
+    """
+
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, pk):
+        item = (
+            OrderItem.objects.filter(order__user=request.user, image_id=pk)
+            .select_related("image")
+            .first()
+        )
+        if item is None or not item.image.image:
+            return Response(
+                {"detail": "That cartoon is not in your library."}, status=404
+            )
+        return FileResponse(
+            open(item.image.image.path, "rb"),
+            as_attachment=True,
+            filename=_download_filename(item.image),
+        )
+
+
+class LibraryDownloadAllView(APIView):
+    """Every owned cartoon in one zip."""
+
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        rows = [row for row in _library_rows(request.user) if row.image.image]
+        if not rows:
+            return Response({"detail": "Your library is empty."}, status=404)
+
+        # SpooledTemporaryFile keeps a small library in memory and spills a
+        # large one to disk instead of eating the worker's RAM.
+        bundle = tempfile.SpooledTemporaryFile(max_size=20 * 1024 * 1024)
+        with zipfile.ZipFile(bundle, "w", zipfile.ZIP_DEFLATED) as archive:
+            used: set = set()
+            for item in rows:
+                name = _download_filename(item.image)
+                base, dot, ext = name.rpartition(".")
+                counter = 2
+                while name in used:
+                    name = f"{base}-{counter}.{ext}" if dot else f"{base}-{counter}"
+                    counter += 1
+                used.add(name)
+                with open(item.image.image.path, "rb") as handle:
+                    archive.writestr(name, handle.read())
+
+        bundle.seek(0)
+        return FileResponse(
+            bundle,
+            as_attachment=True,
+            filename="near-insanity-cartoons.zip",
+            content_type="application/zip",
         )
 
 

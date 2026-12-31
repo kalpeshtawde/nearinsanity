@@ -189,6 +189,10 @@ CORS_ALLOWED_ORIGINS = [
     "http://127.0.0.1:5178",
 ]
 
+# The library download needs to read the server's filename so the saved file
+# keeps its real extension.
+CORS_EXPOSE_HEADERS = ["Content-Disposition"]
+
 # Dev convenience: allow any localhost/127.0.0.1 port (preview proxies, other
 # dev hosts). Tightened to explicit origins in production.
 if DEBUG:

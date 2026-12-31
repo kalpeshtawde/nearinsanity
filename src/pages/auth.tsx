@@ -26,6 +26,8 @@ export interface Account {
   tier: number;
   /** All-Access subscription. Absent on accounts cached before it existed. */
   membership?: Membership;
+  /** False for a guest account that never chose a password. */
+  has_password?: boolean;
 }
 
 export interface CheckoutResult {

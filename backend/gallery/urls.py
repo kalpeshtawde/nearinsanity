@@ -35,6 +35,18 @@ urlpatterns = [
     path("me/", views.MeView.as_view(), name="me"),
     path("subscribe/", views.SubscribeView.as_view(), name="subscribe"),
     path("checkout/", views.CheckoutView.as_view(), name="checkout"),
+    # The signed-in account's own library
+    path("library/", views.LibraryView.as_view(), name="library"),
+    path(
+        "library/download/",
+        views.LibraryDownloadAllView.as_view(),
+        name="library-download-all",
+    ),
+    path(
+        "library/<uuid:pk>/download/",
+        views.LibraryDownloadView.as_view(),
+        name="library-download",
+    ),
     # Runtime config + Stripe payments
     path("config/", views.ConfigView.as_view(), name="config"),
     path(

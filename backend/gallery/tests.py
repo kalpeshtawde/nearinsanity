@@ -1,4 +1,5 @@
 import re
+import zipfile
 from io import BytesIO
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -20,6 +21,8 @@ from .models import (
     GalleryImage,
     Membership,
     NewsletterSubscriber,
+    Order,
+    OrderItem,
     Subscription,
 )
 
@@ -1348,3 +1351,103 @@ class GuestWelcomeEmailTests(TestCase):
         resp = self.claim()
         self.assertEqual(resp.data["status"], "existing_account")
         self.assertEqual(len(mail.outbox), 0)
+
+
+class LibraryApiTests(TestCase):
+    """What an account already owns: listing, downloads, and the buy guard."""
+
+    def setUp(self):
+        self.user = get_user_model().objects.create_user(
+            username="owner@example.com",
+            email="owner@example.com",
+            password="password123",
+        )
+        self.account = CreditAccount.objects.create(user=self.user, balance=5)
+        self.owned = GalleryImage.objects.create(
+            title="Already bought",
+            category=GalleryImage.Category.EVERYDAY,
+            image=make_image_file("owned.png"),
+        )
+        self.fresh = GalleryImage.objects.create(
+            title="Not bought yet",
+            category=GalleryImage.Category.EVERYDAY,
+            image=make_image_file("fresh.png"),
+        )
+        order = Order.objects.create(
+            user=self.user,
+            image_count=1,
+            engraving=True,
+            engraved_url="acme.com",
+            credits_used=1,
+            amount=1,
+        )
+        OrderItem.objects.create(order=order, image=self.owned)
+        self.client = APIClient()
+        self.client.force_authenticate(self.user)
+
+    def test_library_requires_auth(self):
+        resp = APIClient().get(reverse("library"))
+        self.assertIn(resp.status_code, (401, 403))
+
+    def test_library_lists_only_owned_cartoons(self):
+        resp = self.client.get(reverse("library"))
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.data["count"], 1)
+        self.assertEqual(resp.data["items"][0]["id"], str(self.owned.id))
+        self.assertTrue(resp.data["items"][0]["download_url"].endswith("/download/"))
+
+    def test_download_returns_an_attachment(self):
+        resp = self.client.get(reverse("library-download", args=[self.owned.id]))
+        self.assertEqual(resp.status_code, 200)
+        self.assertIn("attachment", resp["Content-Disposition"])
+        self.assertIn("already-bought", resp["Content-Disposition"])
+
+    def test_download_refuses_an_unowned_cartoon(self):
+        resp = self.client.get(reverse("library-download", args=[self.fresh.id]))
+        self.assertEqual(resp.status_code, 404)
+
+    def test_download_all_bundles_the_library(self):
+        resp = self.client.get(reverse("library-download-all"))
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp["Content-Type"], "application/zip")
+        payload = b"".join(resp.streaming_content)
+        with zipfile.ZipFile(BytesIO(payload)) as archive:
+            self.assertEqual(len(archive.namelist()), 1)
+            self.assertIn("already-bought", archive.namelist()[0])
+
+    def test_download_all_is_empty_without_purchases(self):
+        self.user.orders.all().delete()
+        resp = self.client.get(reverse("library-download-all"))
+        self.assertEqual(resp.status_code, 404)
+
+    def test_gallery_marks_owned_cartoons_for_the_signed_in_user(self):
+        resp = self.client.get(reverse("gallery-list"))
+        rows = {row["id"]: row["owned"] for row in resp.data["results"]}
+        self.assertTrue(rows[str(self.owned.id)])
+        self.assertFalse(rows[str(self.fresh.id)])
+
+    def test_gallery_never_marks_owned_for_anonymous_visitors(self):
+        resp = APIClient().get(reverse("gallery-list"))
+        self.assertTrue(all(row["owned"] is False for row in resp.data["results"]))
+
+    def test_checkout_refuses_a_cartoon_already_owned(self):
+        resp = self.client.post(
+            reverse("checkout"),
+            {"image_ids": [str(self.owned.id)], "engraving": True, "url": "acme.com"},
+            format="json",
+        )
+        self.assertEqual(resp.status_code, 400)
+        self.assertIn("already in your library", resp.data["detail"])
+        self.assertEqual(resp.data["owned_ids"], [str(self.owned.id)])
+        self.account.refresh_from_db()
+        self.assertEqual(self.account.balance, 5)  # nothing was spent
+
+    def test_checkout_still_sells_an_unowned_cartoon(self):
+        resp = self.client.post(
+            reverse("checkout"),
+            {"image_ids": [str(self.fresh.id)], "engraving": True, "url": "acme.com"},
+            format="json",
+        )
+        self.assertEqual(resp.status_code, 201)
+        self.account.refresh_from_db()
+        self.assertEqual(self.account.balance, 4)

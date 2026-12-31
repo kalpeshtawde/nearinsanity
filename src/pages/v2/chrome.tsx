@@ -170,6 +170,13 @@ export function Header({ onSearch }: { onSearch?: () => void }) {
                       {account.credits === 1 ? '' : 's'}
                     </span>
                     <a
+                      href="/account"
+                      role="menuitem"
+                      onClick={() => setUserMenuOpen(false)}
+                    >
+                      Your cartoons
+                    </a>
+                    <a
                       href="/checkout"
                       role="menuitem"
                       onClick={() => setUserMenuOpen(false)}
