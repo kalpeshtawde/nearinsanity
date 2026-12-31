@@ -1,4 +1,7 @@
+import csv
+
 from django.contrib import admin
+from django.http import HttpResponse
 from django.utils.html import format_html
 from rest_framework.authtoken.admin import TokenAdmin
 from rest_framework.authtoken.models import Token
@@ -7,6 +10,7 @@ from .models import (
     CreditAccount,
     CreditTransaction,
     GalleryImage,
+    NewsletterSubscriber,
     Order,
     OrderItem,
     Subscription,
@@ -210,6 +214,39 @@ class OrderAdmin(admin.ModelAdmin):
 
     def has_add_permission(self, request):
         return False
+
+
+@admin.register(NewsletterSubscriber)
+class NewsletterSubscriberAdmin(admin.ModelAdmin):
+    """The Friday cartoon list — filter, tick, export, paste into the email."""
+
+    list_display = ("email", "source", "is_active", "created_at")
+    list_filter = ("is_active", "source", "created_at")
+    search_fields = ("email",)
+    list_editable = ("is_active",)
+    readonly_fields = ("id", "created_at", "updated_at")
+    ordering = ("-created_at",)
+    list_per_page = 100
+    actions = ("export_csv",)
+
+    @admin.action(description="Export selected subscribers as CSV")
+    def export_csv(self, request, queryset):
+        response = HttpResponse(content_type="text/csv")
+        response["Content-Disposition"] = (
+            'attachment; filename="newsletter-subscribers.csv"'
+        )
+        writer = csv.writer(response)
+        writer.writerow(["email", "source", "is_active", "created_at"])
+        for subscriber in queryset.order_by("created_at"):
+            writer.writerow(
+                [
+                    subscriber.email,
+                    subscriber.source,
+                    subscriber.is_active,
+                    subscriber.created_at.isoformat(),
+                ]
+            )
+        return response
 
 
 admin.site.register(Token, TokenAdmin)

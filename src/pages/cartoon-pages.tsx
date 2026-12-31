@@ -3,6 +3,7 @@ import {
   fetchGalleryCartoons,
   fetchHeroCartoon,
   fetchHomepageCartoons,
+  useCatalogCount,
 } from './gallery-api';
 import { useAuth } from './auth';
 import { useSelection } from './selection';
@@ -97,6 +98,9 @@ function CartoonCard({
   showTag = true,
   selected = false,
   onToggle,
+  onBuy,
+  buyLabel,
+  buying = false,
 }: {
   cartoon: Cartoon;
   resolved: Record<string, Resolution>;
@@ -106,9 +110,12 @@ function CartoonCard({
   showTag?: boolean;
   selected?: boolean;
   onToggle?: () => void;
+  onBuy?: () => void;
+  buyLabel?: string;
+  buying?: boolean;
 }) {
   return (
-    <div className="ni-card-wrap">
+    <div className={`ni-card-wrap${onBuy ? ' ni-card-wrap--buy' : ''}`}>
       <button type="button" className={`ni-card ${className}`} onClick={onOpen}>
         <span className="ni-card__frame">
           {isMissing(cartoon, resolved) ? (
@@ -140,6 +147,17 @@ function CartoonCard({
           />
           <span className="ni-select-check__mark" aria-hidden="true" />
         </label>
+      )}
+      {onBuy && (
+        <button
+          type="button"
+          className="ni-card__buy-btn"
+          onClick={onBuy}
+          disabled={buying}
+          aria-label={`Buy ${cartoon.title}`}
+        >
+          {buying ? 'Opening checkout…' : buyLabel ?? `Buy this cartoon — $${PER_CARTOON_PRICE}`}
+        </button>
       )}
     </div>
   );
@@ -266,6 +284,9 @@ export function GalleryPage() {
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
   const lastFocused = useRef<HTMLElement | null>(null);
   const { isSelected, toggle } = useSelection();
+  const { account, stripeEnabled, startGuestCheckout } = useAuth();
+  const [buyingId, setBuyingId] = useState<string | null>(null);
+  const [buyError, setBuyError] = useState<string | null>(null);
 
   // Load published images from the backend; keep the bundled list as a
   // fallback when the API is unreachable.
@@ -286,6 +307,39 @@ export function GalleryPage() {
   const handleImgError = (cartoon: Cartoon) => {
     setResolved((prev) => advanceResolution(prev, cartoon.id));
   };
+
+  /**
+   * One click to own a panel: a signed-in buyer with credits goes straight to
+   * checkout, everyone else pays for a single cartoon without registering
+   * first. The selection lives in localStorage, so the panel is still picked
+   * when they come back from Stripe.
+   */
+  const buyCartoon = async (cartoon: Cartoon) => {
+    setBuyError(null);
+    if (!isSelected(cartoon.id)) toggle(cartoon);
+    if (account) {
+      window.location.assign('/checkout');
+      return;
+    }
+    if (!stripeEnabled) {
+      window.location.assign('/signin?plan=1');
+      return;
+    }
+    setBuyingId(cartoon.id);
+    try {
+      await startGuestCheckout(1);
+    } catch (err) {
+      setBuyError(
+        err instanceof Error ? err.message : 'Checkout is unavailable right now.',
+      );
+      setBuyingId(null);
+    }
+  };
+
+  const buyLabel = () =>
+    account && account.credits > 0
+      ? 'Use 1 credit'
+      : `Buy this cartoon — $${PER_CARTOON_PRICE}`;
 
   const openLightbox = (index: number) => {
     lastFocused.current = document.activeElement as HTMLElement | null;
@@ -330,13 +384,21 @@ export function GalleryPage() {
               onOpen={() => openLightbox(i)}
               selected={isSelected(cartoon.id)}
               onToggle={() => toggle(cartoon)}
+              onBuy={() => void buyCartoon(cartoon)}
+              buyLabel={buyLabel()}
+              buying={buyingId === cartoon.id}
             />
           ))}
         </div>
+        {buyError && (
+          <p className="ni-auth-error" role="alert">
+            {buyError}
+          </p>
+        )}
         <p className="ni-gallery-note">
           The live catalog — cartoons added in the admin panel appear here
-          automatically. Tick the checkbox on a cartoon to add it to your
-          selection, then head to checkout.
+          automatically. Buy a single cartoon from its card, or tick several and
+          check out together.
         </p>
       </section>
 
@@ -397,6 +459,241 @@ function isCatalogId(id: string): boolean {
   );
 }
 
+/**
+ * Landing screen for a guest who has just paid.
+ *
+ * The session id in the URL is the receipt: it is exchanged for an account and
+ * a token exactly once, so the buyer can go straight to picking cartoons
+ * without ever filling in a signup form. Setting a password is optional — it is
+ * only needed to sign in again from another browser.
+ */
+function GuestClaim({ sessionId }: { sessionId: string }) {
+  const { account, claimPurchase, setPassword, refresh } = useAuth();
+  const { selected } = useSelection();
+  const [state, setState] = useState<
+    'claiming' | 'claimed' | 'existing' | 'already' | 'pending' | 'error'
+  >(account ? 'claimed' : 'claiming');
+  const [email, setEmail] = useState(account?.email ?? '');
+  const [credits, setCredits] = useState(account?.credits ?? 0);
+  const [detail, setDetail] = useState('');
+  const [password, setPasswordValue] = useState('');
+  const [pwState, setPwState] = useState<'idle' | 'saving' | 'saved'>('idle');
+  const [pwError, setPwError] = useState<string | null>(null);
+  const attempted = useRef(false);
+
+  useEffect(() => {
+    // Already signed in (a refresh of this URL, or a second tab): the credits
+    // are on the account, so just re-read the balance.
+    if (account) {
+      void refresh();
+      return;
+    }
+    // React 18 StrictMode runs effects twice in development; the session may
+    // only be claimed once.
+    if (attempted.current) return;
+    attempted.current = true;
+
+    claimPurchase(sessionId)
+      .then((res) => {
+        if (res.status === 'claimed') {
+          setState('claimed');
+          setEmail(res.email);
+          setCredits(res.credits);
+        } else if (res.status === 'existing_account') {
+          setState('existing');
+          setEmail(res.email);
+        } else if (res.status === 'already_claimed') {
+          setState('already');
+          setEmail(res.email);
+          setDetail(res.detail ?? '');
+        } else {
+          setState('pending');
+        }
+      })
+      .catch((err) => {
+        setState('error');
+        setDetail(
+          err instanceof Error ? err.message : 'Could not confirm that purchase.',
+        );
+      });
+  }, [account, claimPurchase, refresh, sessionId]);
+
+  if (state === 'claiming') {
+    return (
+      <section className="ni-section ni-section--band ni-page-head">
+        <SectionHeading
+          kicker="Checkout"
+          title="Confirming your payment…"
+          blurb="One moment while we set up your account."
+        />
+      </section>
+    );
+  }
+
+  if (state === 'pending') {
+    return (
+      <section className="ni-section ni-section--band ni-page-head">
+        <SectionHeading
+          kicker="Checkout"
+          title="Your payment is still clearing."
+          blurb="Some payment methods take a minute to settle. Your credits land automatically as soon as Stripe confirms — open this page again shortly."
+        />
+        <div className="ni-auth-actions">
+          <a className="ni-btn ni-btn--primary" href="/checkout">
+            Check again <span aria-hidden="true">→</span>
+          </a>
+        </div>
+      </section>
+    );
+  }
+
+  if (state === 'error') {
+    return (
+      <section className="ni-section ni-section--band ni-page-head">
+        <SectionHeading
+          kicker="Checkout"
+          title="We could not confirm that purchase."
+          blurb={detail || 'The payment went through, but this browser could not reach us.'}
+        />
+        <div className="ni-auth-actions">
+          <a className="ni-btn ni-btn--primary" href={`mailto:${CONTACT.email}`}>
+            Email Bob <span aria-hidden="true">→</span>
+          </a>
+          <a className="ni-btn ni-btn--outline" href="/contact">
+            Contact details
+          </a>
+        </div>
+      </section>
+    );
+  }
+
+  if (state === 'already') {
+    return (
+      <section className="ni-section ni-section--band ni-page-head">
+        <SectionHeading
+          kicker="Checkout"
+          title="This purchase is already set up."
+          blurb={`The pack for ${email || 'your email'} was activated in another browser. Sign in to get back to it.`}
+        />
+        <div className="ni-auth-actions">
+          <a className="ni-btn ni-btn--primary" href="/signin">
+            Sign in <span aria-hidden="true">→</span>
+          </a>
+        </div>
+      </section>
+    );
+  }
+
+  if (state === 'existing') {
+    return (
+      <section className="ni-section ni-section--band ni-page-head">
+        <SectionHeading
+          kicker="Payment received"
+          title="Credits added to your account."
+          blurb={`${email} already had an account, so the credits went there. Sign in with your usual password.`}
+        />
+        <div className="ni-auth-actions">
+          <a className="ni-btn ni-btn--primary" href="/signin">
+            Sign in <span aria-hidden="true">→</span>
+          </a>
+        </div>
+      </section>
+    );
+  }
+
+  // Only offer the checkout shortcut when the credits cover what is already
+  // ticked — otherwise the buyer would land on "you need more credits".
+  const canCheckOutNow = selected.length > 0 && selected.length <= credits;
+
+  const savePassword = async (e: FormEvent) => {
+    e.preventDefault();
+    if (password.length < 8) {
+      setPwError('Use at least 8 characters.');
+      return;
+    }
+    setPwError(null);
+    setPwState('saving');
+    try {
+      await setPassword(password);
+      setPwState('saved');
+      setPasswordValue('');
+    } catch (err) {
+      setPwState('idle');
+      setPwError(
+        err instanceof Error ? err.message : 'Could not save that password.',
+      );
+    }
+  };
+
+  return (
+    <section className="ni-section ni-section--band ni-page-head">
+      <SectionHeading
+        kicker="Payment received"
+        title="You're in."
+        blurb={`${credits} credit${credits === 1 ? '' : 's'} are on ${email}. One credit buys one cartoon, with your website engraved.`}
+      />
+
+      <div className="ni-auth-card ni-auth-card--wide">
+        <div className="ni-auth-card__head">
+          <h2 className="ni-auth-card__title">Keep this account</h2>
+          <p>
+            You can start picking cartoons right now. Set a password if you want
+            to sign in again from another browser.
+          </p>
+        </div>
+
+        <form className="ni-auth-form" onSubmit={savePassword}>
+          <div className="ni-auth-field">
+            <label htmlFor="ni-claim-email">Email</label>
+            <input id="ni-claim-email" type="email" value={email} readOnly />
+          </div>
+          <div className="ni-auth-field">
+            <label htmlFor="ni-claim-password">Password</label>
+            <input
+              id="ni-claim-password"
+              type="password"
+              value={password}
+              onChange={(e) => setPasswordValue(e.target.value)}
+              autoComplete="new-password"
+              minLength={8}
+              placeholder="At least 8 characters"
+            />
+          </div>
+          {pwError && (
+            <p className="ni-auth-error" role="alert">
+              {pwError}
+            </p>
+          )}
+          {pwState === 'saved' && (
+            <p className="ni-auth-hint">
+              Password saved. You can sign in with this email from any browser.
+            </p>
+          )}
+          <button
+            type="submit"
+            className="ni-btn ni-btn--outline ni-auth-submit"
+            disabled={pwState === 'saving' || !password}
+          >
+            {pwState === 'saving' ? 'Saving…' : 'Set password'}
+          </button>
+        </form>
+
+        <div className="ni-auth-actions">
+          <a
+            className="ni-btn ni-btn--primary"
+            href={canCheckOutNow ? '/checkout' : '/gallery'}
+          >
+            {canCheckOutNow
+              ? `Check out ${selected.length} cartoon${selected.length === 1 ? '' : 's'}`
+              : 'Pick your cartoons'}{' '}
+            <span aria-hidden="true">→</span>
+          </a>
+        </div>
+      </div>
+    </section>
+  );
+}
+
 /** Checkout: review the selection, spend credits, see the matched pack. */
 export function CheckoutPage() {
   const { selected, remove, clear } = useSelection();
@@ -416,9 +713,19 @@ export function CheckoutPage() {
   } | null>(null);
   const count = selected.length;
 
+  // Coming back from a guest Stripe checkout: the session id in the URL is the
+  // receipt, so hand the buyer their account before showing the empty cart.
+  const params = new URLSearchParams(window.location.search);
+  const claimSession =
+    params.get('status') === 'success' ? params.get('session_id') : null;
+
   const handleImgError = (cartoon: Cartoon) => {
     setResolved((prev) => advanceResolution(prev, cartoon.id));
   };
+
+  if (claimSession) {
+    return <GuestClaim sessionId={claimSession} />;
+  }
 
   if (result) {
     return (
@@ -782,6 +1089,72 @@ const MEMBERSHIP_LINES = [
 const GUARANTEE =
   'If your next post does not get more comments than your usual stock photo, email Bob and he will refund you. Keep the cartoons.';
 
+/**
+ * Buy button for a one-time offer.
+ *
+ * An anonymous shopper goes straight to Stripe — no account first, which is the
+ * whole point of the guest checkout. A signed-in shopper is sent to the plan
+ * screen so the credits land on the account they already have.
+ */
+function BuyCta({
+  plan,
+  price,
+  className = 'ni-btn ni-btn--primary',
+  label = 'Get it',
+}: {
+  plan: number;
+  price: number;
+  className?: string;
+  label?: string;
+}) {
+  const { account, stripeEnabled, startGuestCheckout } = useAuth();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const amount = `$${price.toLocaleString()}`;
+
+  if (account || !stripeEnabled) {
+    return (
+      <a className={className} href={`/signin?plan=${plan}`}>
+        {label} — {amount} <span aria-hidden="true">→</span>
+      </a>
+    );
+  }
+
+  return (
+    <>
+      <button
+        type="button"
+        className={className}
+        disabled={busy}
+        onClick={async () => {
+          setBusy(true);
+          setError(null);
+          try {
+            await startGuestCheckout(plan);
+          } catch (err) {
+            setError(
+              err instanceof Error
+                ? err.message
+                : 'Checkout is unavailable right now.',
+            );
+            setBusy(false);
+          }
+        }}
+      >
+        {busy ? 'Opening checkout…' : `${label} — ${amount}`}
+      </button>
+      {error && (
+        <p className="ni-auth-error" role="alert">
+          {error}
+        </p>
+      )}
+      <a className="ni-price-sub" href={`/signin?plan=${plan}`}>
+        No account needed — or create one and pay in the same step.
+      </a>
+    </>
+  );
+}
+
 /** The single clean offer card (zero nested boxes). */
 function OfferCard({ offer }: { offer: Offer }) {
   if (offer.kind === 'membership') {
@@ -841,13 +1214,11 @@ function OfferCard({ offer }: { offer: Offer }) {
                 : ''}
           </p>
 
-          <a
+          <BuyCta
+            plan={size ?? 1}
+            price={offerPrice(offer)}
             className="ni-btn ni-btn--primary ni-offer-card__cta"
-            href={`/signin?plan=${size ?? 1}`}
-          >
-            Get it — ${offerPrice(offer).toLocaleString()}{' '}
-            <span aria-hidden="true">→</span>
-          </a>
+          />
 
           <p className="ni-offer__guarantee">{GUARANTEE}</p>
         </div>
@@ -1007,12 +1378,11 @@ export function PricingPage() {
                 </p>
               )}
 
-              <a
+              <BuyCta
+                plan={o.size ?? 1}
+                price={offerPrice(o)}
                 className="ni-btn ni-btn--primary ni-pricing-card__cta"
-                href={`/signin?plan=${o.size ?? 1}`}
-              >
-                Get it <span aria-hidden="true">→</span>
-              </a>
+              />
             </article>
           );
         })}
@@ -1121,7 +1491,6 @@ const AUTH_ART_FALLBACK: AuthArt[] = [
 ];
 
 const AUTH_PROOF = [
-  { value: '50+', label: 'cartoons in the catalog' },
   { value: '$20', label: 'a cartoon, engraved' },
   { value: 'Fri', label: 'new panel every week' },
   { value: '100%', label: 'commercial license' },
@@ -1198,6 +1567,8 @@ function AuthArtCollage({ art }: { art: AuthArt[] }) {
 
 /** Business-facing left column, shared by every auth state. */
 function AuthStory({ art }: { art: AuthArt[] }) {
+  // Read from the gallery API so this never claims more panels than exist.
+  const catalogCount = useCatalogCount();
   return (
     <div className="ni-auth-story">
       <span className="ni-kicker">Member access</span>
@@ -1212,7 +1583,13 @@ function AuthStory({ art }: { art: AuthArt[] }) {
       <AuthArtCollage art={art} />
 
       <ul className="ni-auth-proof">
-        {AUTH_PROOF.map((stat) => (
+        {[
+          {
+            value: catalogCount === null ? '—' : String(catalogCount),
+            label: 'cartoons in the catalog',
+          },
+          ...AUTH_PROOF,
+        ].map((stat) => (
           <li key={stat.label}>
             <strong>{stat.value}</strong>
             <span>{stat.label}</span>
@@ -1321,6 +1698,7 @@ export function SigninPage() {
     logout,
     stripeEnabled,
     startStripeCheckout,
+    startGuestCheckout,
     startMembershipCheckout,
     openBillingPortal,
   } = useAuth();
@@ -1759,6 +2137,31 @@ export function SigninPage() {
                             : 'Sign in & subscribe'
                           : 'Sign in'}
                 </button>
+
+                {stripeEnabled && plan !== null && !wantsMembership && (
+                  <button
+                    type="button"
+                    className="ni-btn ni-btn--outline ni-auth-submit"
+                    disabled={busy}
+                    onClick={async () => {
+                      setError(null);
+                      setBusy(true);
+                      try {
+                        await startGuestCheckout(plan);
+                      } catch (err) {
+                        setError(
+                          err instanceof Error
+                            ? err.message
+                            : 'Checkout is unavailable right now.',
+                        );
+                        setBusy(false);
+                      }
+                    }}
+                  >
+                    Skip the account — pay $
+                    {PACK_PRICING[plan].price.toLocaleString()} now
+                  </button>
+                )}
               </form>
 
               <ul className="ni-auth-trust">
@@ -1837,25 +2240,25 @@ export function SigninPage() {
 
         <div className="ni-auth-math">
           <div>
-            <span>Full retail</span>
-            <strong>$100</strong>
-            <em>per cartoon</em>
+            <span>One cartoon</span>
+            <strong>${PER_CARTOON_PRICE}</strong>
+            <em>engraved</em>
           </div>
           <span className="ni-auth-math__arrow" aria-hidden="true">
             →
           </span>
           <div>
-            <span>In a pack</span>
-            <strong>$1</strong>
+            <span>10-cartoon pack</span>
+            <strong>${PACK_PRICING[10].perCartoon.toFixed(2)}</strong>
             <em>per cartoon</em>
           </div>
           <span className="ni-auth-math__arrow" aria-hidden="true">
             =
           </span>
           <div>
-            <span>10-cartoon pack</span>
-            <strong>$10</strong>
-            <em>10 posts, 10 emails, 10 ads</em>
+            <span>50-cartoon pack</span>
+            <strong>${PACK_PRICING[50].perCartoon.toFixed(2)}</strong>
+            <em>per cartoon</em>
           </div>
         </div>
 

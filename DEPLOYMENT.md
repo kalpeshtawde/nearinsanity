@@ -48,7 +48,7 @@ cp backend/.env.production.example backend/.env
 #   FRONTEND_ORIGIN=https://nearinsanity.com
 #   FRONTEND_URL=https://nearinsanity.com
 #   DB_* values above (DB_PORT=5432)
-#   Stripe: STRIPE_PRICE_10/20/30/50/MEMBERSHIP, STRIPE_SECRET_KEY,
+#   Stripe: STRIPE_PRICE_SINGLE/10/50/MEMBERSHIP, STRIPE_SECRET_KEY,
 #           STRIPE_WEBHOOK_SECRET (see the Stripe section below)
 ```
 

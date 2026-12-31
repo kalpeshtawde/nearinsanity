@@ -21,6 +21,12 @@ urlpatterns = [
     path("auth/register/", views.RegisterView.as_view(), name="auth-register"),
     path("auth/login/", views.LoginView.as_view(), name="auth-login"),
     path("auth/logout/", views.LogoutView.as_view(), name="auth-logout"),
+    path(
+        "auth/set-password/",
+        views.SetPasswordView.as_view(),
+        name="auth-set-password",
+    ),
+    path("newsletter/", views.NewsletterSubscribeView.as_view(), name="newsletter"),
     path("me/", views.MeView.as_view(), name="me"),
     path("subscribe/", views.SubscribeView.as_view(), name="subscribe"),
     path("checkout/", views.CheckoutView.as_view(), name="checkout"),
@@ -31,6 +37,12 @@ urlpatterns = [
         views.StripeCheckoutSessionView.as_view(),
         name="stripe-checkout-session",
     ),
+    path(
+        "stripe/guest-checkout-session/",
+        views.StripeGuestCheckoutSessionView.as_view(),
+        name="stripe-guest-checkout-session",
+    ),
+    path("stripe/claim/", views.StripeClaimView.as_view(), name="stripe-claim"),
     path(
         "stripe/membership-session/",
         views.StripeMembershipSessionView.as_view(),

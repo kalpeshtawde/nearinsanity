@@ -1,5 +1,8 @@
+from __future__ import annotations
+
 import logging
 
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.shortcuts import get_object_or_404
 from rest_framework import generics, viewsets
@@ -117,12 +120,14 @@ from django.db import transaction  # noqa: E402
 from rest_framework.authtoken.models import Token  # noqa: E402
 from rest_framework.permissions import AllowAny, IsAuthenticated  # noqa: E402
 from rest_framework.response import Response  # noqa: E402
+from rest_framework.throttling import ScopedRateThrottle  # noqa: E402
 from rest_framework.views import APIView  # noqa: E402
 
 from .models import (  # noqa: E402
     CreditAccount,
     CreditTransaction,
     Membership,
+    NewsletterSubscriber,
     Order,
     OrderItem,
     Subscription,
@@ -131,8 +136,10 @@ from .plans import MEMBERSHIP_PRICE, PLANS, checkout_cost  # noqa: E402
 from .serializers import (  # noqa: E402
     CheckoutSerializer,
     LoginSerializer,
+    NewsletterSerializer,
     OrderSerializer,
     RegisterSerializer,
+    SetPasswordSerializer,
     SubscribeSerializer,
     SubscriptionSerializer,
 )
@@ -201,6 +208,52 @@ class LogoutView(APIView):
         return Response(status=204)
 
 
+class NewsletterSubscribeView(APIView):
+    """Add an address to the Friday cartoon list.
+
+    Public and idempotent: signing up twice is a success, not an error. The
+    response never says whether the address was already on the list, so the
+    endpoint cannot be used to test which emails are subscribed.
+    """
+
+    permission_classes = [AllowAny]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "newsletter"
+
+    def post(self, request):
+        serializer = NewsletterSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        email = serializer.validated_data["email"]
+        source = serializer.validated_data.get("source") or "site"
+
+        subscriber, created = NewsletterSubscriber.objects.get_or_create(
+            email=email, defaults={"source": source}
+        )
+        # A previously unsubscribed address that signs up again is welcome back.
+        if not created and not subscriber.is_active:
+            subscriber.is_active = True
+            subscriber.save(update_fields=["is_active", "updated_at"])
+
+        return Response({"subscribed": True}, status=201)
+
+
+class SetPasswordView(APIView):
+    """Give the signed-in account a password.
+
+    A guest checkout creates the account without one, so this is how that buyer
+    can sign in again from another browser later.
+    """
+
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        serializer = SetPasswordSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        request.user.set_password(serializer.validated_data["password"])
+        request.user.save(update_fields=["password"])
+        return Response({"ok": True})
+
+
 class MeView(APIView):
     """Current account: email + credit balance."""
 
@@ -211,14 +264,22 @@ class MeView(APIView):
 
 
 class SubscribeView(APIView):
-    """Purchase a funnel plan: grants credits equal to the plan size.
+    """Grant credits for a plan without taking money — local development only.
 
-    Payment is simulated for now (no card processing).
+    This is the pre-Stripe path the storefront falls back to when no Stripe key
+    is configured. With Stripe configured it would hand out free credits to any
+    signed-in account, so it is refused outright; the storefront never calls it
+    in that state.
     """
 
     permission_classes = [IsAuthenticated]
 
     def post(self, request):
+        if settings.STRIPE_SECRET_KEY:
+            return Response(
+                {"detail": "Card payments are enabled — use the Stripe checkout."},
+                status=400,
+            )
         serializer = SubscribeSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         plan = PLANS[serializer.validated_data["plan_size"]]
@@ -330,10 +391,157 @@ from datetime import datetime, timezone as dt_timezone  # noqa: E402
 import stripe  # noqa: E402
 from decimal import Decimal  # noqa: E402
 
-from django.conf import settings  # noqa: E402
 from django.contrib.auth import get_user_model  # noqa: E402
+from django.db import IntegrityError  # noqa: E402
+from django.utils import timezone  # noqa: E402
 
 User = get_user_model()
+
+# The Stripe redirect puts the session id in the URL; this is the placeholder
+# Stripe replaces when it sends the buyer back.
+SESSION_PLACEHOLDER = "{CHECKOUT_SESSION_ID}"
+
+
+def _as_dict(obj) -> dict:
+    """stripe-python 17 returns StripeObject instances, which have no .get()."""
+    return obj.to_dict() if hasattr(obj, "to_dict") else dict(obj)
+
+
+def _price_problem(
+    client, price_id: str, expected_cents: int, *, monthly: bool = False
+) -> tuple[int, str] | None:
+    """Why this Stripe Price cannot be sold at the advertised amount, or None.
+
+    Returns (http_status, reason): 502 when Stripe itself failed, 500 when the
+    Price disagrees with plans.py. The advertised price lives in plans.py; the
+    charged amount lives on the Stripe Price. They are two sources of truth, so
+    every checkout checks them against each other before taking money. This is
+    the bug that kept the old site from selling anything: it advertised $10 and
+    charged $110.
+    """
+    try:
+        data = _as_dict(client.prices.retrieve(price_id))
+    except stripe.StripeError as exc:
+        return 502, str(exc)
+
+    if (data.get("currency") or "").lower() != "usd":
+        return 500, f"price currency is {data.get('currency')}, not usd"
+    if data.get("unit_amount") != expected_cents:
+        return 500, (
+            f"price is {data.get('unit_amount')} cents, "
+            f"plans.py says {expected_cents}"
+        )
+    if monthly:
+        recurring = data.get("recurring") or {}
+        if data.get("type") != "recurring" or recurring.get("interval") != "month":
+            return 500, "price is not a monthly recurring price"
+    return None
+
+
+def _session_email(session) -> str:
+    """The address Stripe collected for this checkout, lowercased."""
+    details = session.get("customer_details") or {}
+    return (details.get("email") or session.get("customer_email") or "").strip().lower()
+
+
+def _account_for_session(session) -> tuple[object | None, bool]:
+    """The account a paid session belongs to, creating it for a guest.
+
+    Returns (user, created). A signed-in checkout carries `user_id` in the
+    session metadata; a guest checkout carries only the email Stripe collected,
+    so the account is created here — without a password, which the buyer can
+    set on the claim screen.
+    """
+    user_id = (session.get("metadata") or {}).get("user_id")
+    if user_id:
+        try:
+            return User.objects.get(pk=user_id), False
+        except (User.DoesNotExist, ValueError):
+            return None, False
+
+    email = _session_email(session)
+    if not email:
+        return None, False
+
+    existing = User.objects.filter(username=email).first() or User.objects.filter(
+        email__iexact=email
+    ).first()
+    if existing is not None:
+        return existing, False
+
+    try:
+        # Nested atomic() is a savepoint, so losing this race does not poison
+        # the caller's transaction.
+        with transaction.atomic():
+            user = User.objects.create_user(username=email, email=email)
+    except IntegrityError:
+        return User.objects.filter(username=email).first(), False
+
+    CreditAccount.objects.get_or_create(user=user)
+    logger.info("Created account %s from a guest checkout.", email)
+    return user, True
+
+
+def _fulfil_paid_session(session) -> tuple[object | None, bool]:
+    """Grant a paid session's credits exactly once. Returns (user, created).
+
+    Idempotent: the session id is stored on the Subscription, so a repeated
+    webhook delivery — or a webhook racing the buyer's claim — never grants
+    twice.
+    """
+    metadata = session.get("metadata") or {}
+    try:
+        plan_size = int(metadata.get("plan_size", 0))
+    except (TypeError, ValueError):
+        return None, False
+    session_id = session.get("id") or ""
+    if plan_size not in PLANS:
+        return None, False
+
+    plan = PLANS[plan_size]
+    with transaction.atomic():
+        already = (
+            Subscription.objects.filter(stripe_session_id=session_id).first()
+            if session_id
+            else None
+        )
+        if already is not None:
+            return already.user, False
+
+        user, created = _account_for_session(session)
+        if user is None:
+            return None, False
+
+        account, _ = CreditAccount.objects.select_for_update().get_or_create(user=user)
+        amount = Decimal(session.get("amount_total") or 0) / Decimal("100")
+
+        try:
+            with transaction.atomic():
+                Subscription.objects.create(
+                    user=user,
+                    plan_size=plan_size,
+                    amount=amount,
+                    credits_granted=plan["credits"],
+                    provider="stripe",
+                    stripe_session_id=session_id,
+                )
+        except IntegrityError:
+            # Another delivery of the same session won the race and granted.
+            existing = Subscription.objects.filter(
+                stripe_session_id=session_id
+            ).first()
+            return (existing.user if existing else None), False
+
+        account.balance += plan["credits"]
+        account.tier = plan_size
+        account.save(update_fields=["balance", "tier", "updated_at"])
+        CreditTransaction.objects.create(
+            account=account,
+            delta=plan["credits"],
+            balance_after=account.balance,
+            reason=CreditTransaction.Reason.SUBSCRIPTION,
+        )
+        return user, created
 
 
 class ConfigView(APIView):
@@ -368,31 +576,17 @@ class StripeCheckoutSessionView(APIView):
 
         client = stripe.StripeClient(settings.STRIPE_SECRET_KEY)
 
-        # The advertised price lives in plans.py; the charged amount lives on
-        # the Stripe Price. They are two sources of truth, so check them
-        # against each other before taking money. This is the bug that kept the
-        # old site from selling anything: it advertised $10 and charged $110.
-        try:
-            price = client.prices.retrieve(price_id)
-        except stripe.StripeError as exc:
-            return Response({"detail": str(exc)}, status=502)
-
-        # stripe-python 17 returns a StripeObject, which is not a dict — it has
-        # no .get(). Normalise before reading it.
-        price_data = price.to_dict() if hasattr(price, "to_dict") else dict(price)
-        expected_cents = int(plan["price"] * 100)
-        charged_cents = price_data.get("unit_amount")
-        currency = (price_data.get("currency") or "").lower()
-        if charged_cents != expected_cents or currency != "usd":
+        problem = _price_problem(client, price_id, int(plan["price"] * 100))
+        if problem is not None:
+            code, reason = problem
             logger.error(
-                "Stripe price %s (%s) is %s %s, but plans.py says %s usd cents. "
-                "Refusing to start a checkout.",
+                "Stripe price %s (%s) cannot be sold: %s. Refusing to start a checkout.",
                 price_id,
                 plan["name"],
-                charged_cents,
-                currency,
-                expected_cents,
+                reason,
             )
+            if code == 502:
+                return Response({"detail": reason}, status=502)
             return Response(
                 {
                     "detail": (
@@ -428,6 +622,166 @@ class StripeCheckoutSessionView(APIView):
         return Response({"url": session.url, "id": session.id}, status=201)
 
 
+class StripeGuestCheckoutSessionView(APIView):
+    """Start a Stripe Checkout for a pack without an account first.
+
+    The buyer pays, Stripe collects the email, and the account is created from
+    it when the payment lands — so nobody has to register before they can buy.
+    Stripe sends them back to /checkout with the session id, which the claim
+    endpoint below exchanges for a token.
+    """
+
+    permission_classes = [AllowAny]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "guest-checkout"
+
+    def post(self, request):
+        if not settings.STRIPE_SECRET_KEY:
+            return Response({"detail": "Stripe is not configured."}, status=400)
+
+        serializer = SubscribeSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        plan_size = serializer.validated_data["plan_size"]
+        plan = PLANS[plan_size]
+
+        price_id = settings.STRIPE_PRICE_IDS.get(plan_size)
+        if not price_id:
+            return Response(
+                {"detail": f"No Stripe price is configured for the {plan['name']}."},
+                status=400,
+            )
+
+        client = stripe.StripeClient(settings.STRIPE_SECRET_KEY)
+        problem = _price_problem(client, price_id, int(plan["price"] * 100))
+        if problem is not None:
+            code, reason = problem
+            logger.error(
+                "Stripe price %s (%s) cannot be sold: %s. Refusing to start a guest checkout.",
+                price_id,
+                plan["name"],
+                reason,
+            )
+            if code == 502:
+                return Response({"detail": reason}, status=502)
+            return Response(
+                {
+                    "detail": (
+                        "This pack is misconfigured and cannot be bought right "
+                        "now. Please email Bob and he will sort it out."
+                    )
+                },
+                status=500,
+            )
+
+        identifier = "nearinsanity-" + "".join(
+            secrets.choice(string.ascii_lowercase) for _ in range(8)
+        )
+        try:
+            session = client.checkout.sessions.create(
+                {
+                    "mode": "payment",
+                    "line_items": [{"price": price_id, "quantity": 1}],
+                    # No user_id: this checkout has no account behind it yet.
+                    "metadata": {"plan_size": str(plan_size), "guest": "1"},
+                    "success_url": (
+                        f"{settings.FRONTEND_URL}/checkout?status=success"
+                        f"&session_id={SESSION_PLACEHOLDER}"
+                    ),
+                    "cancel_url": f"{settings.FRONTEND_URL}/pricing?status=cancelled",
+                    "integration_identifier": identifier,
+                }
+            )
+        except stripe.StripeError as exc:
+            return Response({"detail": str(exc)}, status=502)
+
+        return Response({"url": session.url, "id": session.id}, status=201)
+
+
+class StripeClaimView(APIView):
+    """Exchange a guest Checkout session for an account token.
+
+    The buyer lands back on /checkout with the session id in the URL. That id is
+    the receipt, so it is also the credential — but only once, and only for an
+    account that has no password yet. An account that already has a password is
+    never handed a token here; the credits are simply added to it and the buyer
+    signs in as usual.
+    """
+
+    permission_classes = [AllowAny]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "claim"
+
+    def post(self, request):
+        if not settings.STRIPE_SECRET_KEY:
+            return Response({"detail": "Stripe is not configured."}, status=400)
+
+        session_id = str(request.data.get("session_id") or "").strip()
+        if not session_id.startswith("cs_"):
+            return Response({"detail": "Missing checkout session."}, status=400)
+
+        client = stripe.StripeClient(settings.STRIPE_SECRET_KEY)
+        try:
+            session = _as_dict(client.checkout.sessions.retrieve(session_id))
+        except stripe.StripeError:
+            return Response({"detail": "We could not find that purchase."}, status=404)
+
+        if (session.get("metadata") or {}).get("guest") != "1":
+            return Response(
+                {"detail": "That purchase is already on an account — please sign in."},
+                status=400,
+            )
+
+        # A delayed payment method can land here before the money clears.
+        if session.get("payment_status") != "paid":
+            return Response({"status": "pending"}, status=202)
+
+        user, _created = _fulfil_paid_session(session)
+        if user is None:
+            return Response(
+                {"detail": "That purchase has no email attached to it."}, status=400
+            )
+
+        email = user.email or user.username
+
+        if user.has_usable_password():
+            return Response({"status": "existing_account", "email": email})
+
+        with transaction.atomic():
+            subscription = (
+                Subscription.objects.select_for_update()
+                .filter(stripe_session_id=session_id)
+                .first()
+            )
+            if subscription is None:
+                return Response({"status": "pending"}, status=202)
+            if subscription.claimed_at is not None:
+                return Response(
+                    {
+                        "status": "already_claimed",
+                        "email": email,
+                        "detail": (
+                            "This purchase was already set up in another "
+                            "browser. Sign in with your email."
+                        ),
+                    },
+                    status=409,
+                )
+            subscription.claimed_at = timezone.now()
+            subscription.save(update_fields=["claimed_at"])
+
+        account, _ = CreditAccount.objects.get_or_create(user=user)
+        token, _ = Token.objects.get_or_create(user=user)
+        return Response(
+            {
+                "status": "claimed",
+                "token": token.key,
+                "email": email,
+                "credits": account.balance,
+                "user": _user_payload(user),
+            }
+        )
+
+
 class StripeMembershipSessionView(APIView):
     """Start an All-Access membership subscription.
 
@@ -450,29 +804,20 @@ class StripeMembershipSessionView(APIView):
             )
 
         client = stripe.StripeClient(settings.STRIPE_SECRET_KEY)
-        try:
-            price = client.prices.retrieve(price_id)
-        except stripe.StripeError as exc:
-            return Response({"detail": str(exc)}, status=502)
 
-        data = price.to_dict() if hasattr(price, "to_dict") else dict(price)
-        expected_cents = int(MEMBERSHIP_PRICE * 100)
-        recurring = data.get("recurring") or {}
-        if (
-            data.get("unit_amount") != expected_cents
-            or (data.get("currency") or "").lower() != "usd"
-            or data.get("type") != "recurring"
-            or recurring.get("interval") != "month"
-        ):
+        problem = _price_problem(
+            client, price_id, int(MEMBERSHIP_PRICE * 100), monthly=True
+        )
+        if problem is not None:
+            code, reason = problem
             logger.error(
-                "Stripe membership price %s is %s %s %s, but plans.py says %s "
-                "usd cents monthly. Refusing to start a checkout.",
+                "Stripe membership price %s cannot be sold: %s. "
+                "Refusing to start a checkout.",
                 price_id,
-                data.get("unit_amount"),
-                data.get("currency"),
-                data.get("type"),
-                expected_cents,
+                reason,
             )
+            if code == 502:
+                return Response({"detail": reason}, status=502)
             return Response(
                 {"detail": "The membership is misconfigured and cannot be bought right now."},
                 status=500,
@@ -648,47 +993,6 @@ class StripeWebhookView(APIView):
             membership.save()
 
     def _grant_credits(self, session) -> None:
-        metadata = session.get("metadata") or {}
-        try:
-            plan_size = int(metadata.get("plan_size", 0))
-        except (TypeError, ValueError):
-            return
-        user_id = metadata.get("user_id")
-        session_id = session.get("id") or ""
-        if plan_size not in PLANS or not user_id:
-            return
-
-        plan = PLANS[plan_size]
-        with transaction.atomic():
-            if session_id and Subscription.objects.filter(
-                stripe_session_id=session_id
-            ).exists():
-                return  # already granted
-
-            try:
-                user = User.objects.get(pk=user_id)
-            except (User.DoesNotExist, ValueError):
-                return
-
-            account, _ = CreditAccount.objects.select_for_update().get_or_create(
-                user=user
-            )
-            amount = Decimal(session.get("amount_total") or 0) / Decimal("100")
-
-            Subscription.objects.create(
-                user=user,
-                plan_size=plan_size,
-                amount=amount,
-                credits_granted=plan["credits"],
-                provider="stripe",
-                stripe_session_id=session_id,
-            )
-            account.balance += plan["credits"]
-            account.tier = plan_size
-            account.save(update_fields=["balance", "tier", "updated_at"])
-            CreditTransaction.objects.create(
-                account=account,
-                delta=plan["credits"],
-                balance_after=account.balance,
-                reason=CreditTransaction.Reason.SUBSCRIPTION,
-            )
+        # Shared with the claim endpoint: a guest session has no user_id, so the
+        # account is created from the email Stripe collected.
+        _fulfil_paid_session(session)

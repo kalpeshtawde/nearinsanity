@@ -52,7 +52,10 @@ export const CARTOONS: Cartoon[] = [
 /** The pack sizes Bob sells. Single cartoons are sold at the list price. */
 export const PACKS = [
   { size: 10, desc: 'Ten cartoons, your website engraved on every one.' },
-  { size: 50, desc: 'The near-complete catalog, your website engraved on every one.' },
+  {
+    size: 50,
+    desc: 'Fifty credits — every panel in the catalog today, plus the ones still to come.',
+  },
 ] as const;
 
 /**
@@ -151,7 +154,8 @@ export const OFFERS: Offer[] = [
     offerName: '50-Cartoon Agency Pack',
     href: '/packs/50',
     size: 50,
-    blurb: 'The near-complete catalog — save $500 against the single price.',
+    blurb:
+      'Fifty credits — every panel in the catalog today, plus the panels still to come. Save $500 against the single price.',
     price: PACK_PRICING[50].price,
   },
   {

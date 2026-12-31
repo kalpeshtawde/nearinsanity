@@ -108,10 +108,6 @@ const PRIVACY: PolicySection[] = [
             text: 'What you send us by email or phone, kept so we can answer and remember the conversation.',
           },
           {
-            label: 'Chat widget',
-            text: 'The site loads a Dropchat chat widget. Messages you type there, and the basic technical data that comes with them, are processed by Dropchat.',
-          },
-          {
             label: 'Technical data',
             text: 'IP address, browser and device type, pages viewed, referring link, and approximate location derived from your IP. Logged by our hosting provider for security, fraud prevention, and uptime.',
           },
@@ -190,7 +186,6 @@ const PRIVACY: PolicySection[] = [
         t: 'list',
         items: [
           'Stripe — payments, receipts, refunds, and fraud screening.',
-          'Dropchat — the chat widget embedded on this site.',
           'Our hosting and database provider — serving the site and storing order data.',
           'Our email provider — order receipts and the newsletter.',
           'Google Fonts — serving the typefaces. The font request includes your IP address and browser, but sets no cookies for this site.',
@@ -227,10 +222,6 @@ const PRIVACY: PolicySection[] = [
           {
             label: 'Preferences',
             text: 'Small interface settings, such as a dismissed banner.',
-          },
-          {
-            label: 'Dropchat',
-            text: 'The chat widget may set its own storage so a conversation survives a page reload.',
           },
         ],
       },
@@ -391,9 +382,9 @@ const REFUNDS: PolicySection[] = [
       {
         t: 'list',
         items: [
-          'Packs — 10, 20, 30, or 50 credits. One credit buys one cartoon at full resolution, without a watermark.',
-          'Engraving — an optional add-on that prints your website address on the cartoon’s plaque. Priced per cartoon by pack tier, and applied by hand.',
-          'Membership — $25 per month, billed monthly, adding fresh credits each month.',
+          'Packs — 10 or 50 credits. One credit buys one cartoon at full resolution, without a watermark.',
+          'Engraving — your website address printed on the cartoon’s plaque. Included in the price of every cartoon, and applied by hand.',
+          'Membership — $25 per month, billed monthly. It includes every panel in the catalog while it is active; it does not add credits.',
           'Custom commissions — quoted separately and agreed by email before any drawing starts.',
         ],
       },
@@ -500,9 +491,9 @@ const REFUNDS: PolicySection[] = [
         items: [
           'Cancel any time from your account or by emailing us — no phone call, no retention script.',
           'Your membership stays active until the end of the period you already paid for.',
-          'We do not prorate partial months, and we do not refund a month whose credits have been used.',
-          'Cancel within 7 days of your first payment without spending any membership credits and we refund that payment in full.',
-          'Credits you have already been granted stay in your account after you cancel, and do not expire.',
+          'We do not prorate partial months, and we do not refund a month in which you downloaded cartoons.',
+          'Cancel within 7 days of your first payment without downloading any cartoons and we refund that payment in full.',
+          'Cartoons you downloaded while subscribed stay licensed after you cancel; you just lose access to the rest of the catalog.',
           'If we ever raise the price, we will tell you at least 30 days before it applies to you.',
         ],
       },

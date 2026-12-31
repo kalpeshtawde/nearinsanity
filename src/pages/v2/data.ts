@@ -315,8 +315,12 @@ export const FAQS: Faq[] = [
   },
 ];
 
+/**
+ * Headline numbers. The catalog size is deliberately absent: it is read from
+ * the gallery API (see `useCatalogCount`) so the copy cannot drift away from
+ * the number of published cartoons.
+ */
 export const STATS = [
-  { value: '50+', label: 'cartoons in the catalog' },
   { value: 'Fri', label: 'new panel every week' },
   { value: '$20', label: 'a cartoon, engraved' },
   { value: '24/7', label: 'commercial license' },
@@ -329,9 +333,15 @@ export const CONTACT = {
   email: 'beachside11@cox.net',
 };
 
+/**
+ * Social profiles. `href` is optional on purpose: the footer renders only the
+ * networks that actually have a URL, so there are never dead "coming soon"
+ * buttons. Add the address here when an account goes live.
+ */
 export const SOCIALS: {
   name: string;
   icon: 'instagram' | 'tiktok' | 'youtube' | 'pinterest' | 'x';
+  href?: string;
 }[] = [
   { name: 'Instagram', icon: 'instagram' },
   { name: 'TikTok', icon: 'tiktok' },

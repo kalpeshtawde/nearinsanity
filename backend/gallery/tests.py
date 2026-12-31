@@ -4,6 +4,7 @@ from unittest.mock import patch
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
+from django.core.cache import cache
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import Client, TestCase, override_settings
 from django.urls import reverse
@@ -12,7 +13,13 @@ from rest_framework.test import APIClient
 
 from rest_framework.authtoken.models import Token
 
-from .models import CreditAccount, GalleryImage, Membership, Subscription
+from .models import (
+    CreditAccount,
+    GalleryImage,
+    Membership,
+    NewsletterSubscriber,
+    Subscription,
+)
 
 
 def make_image_file(name="cartoon.png") -> SimpleUploadedFile:
@@ -105,8 +112,13 @@ class GalleryApiTests(TestCase):
         self.assertEqual(delete.status_code, 204)
         self.assertFalse(GalleryImage.objects.filter(pk=img.pk).exists())
 
+@override_settings(STRIPE_SECRET_KEY="")
 class AccountCreditApiTests(TestCase):
-    """Register/login, subscribe for credits, and credit-based checkout."""
+    """Register/login, subscribe for credits, and credit-based checkout.
+
+    These exercise the simulated-credits path, which only exists when Stripe is
+    not configured — the same state as a fresh local checkout.
+    """
 
     def setUp(self):
         self.client = APIClient()
@@ -930,3 +942,295 @@ class MembershipApiTests(TestCase):
             client_cls.return_value.billing_portal.sessions.create.call_args.args[0]
         )
         self.assertEqual(params["customer"], "cus_test_1")
+
+
+class NewsletterApiTests(TestCase):
+    """Public newsletter signup — the replacement for the mailto: handoff."""
+
+    def setUp(self):
+        # Throttle history lives in the cache and is shared between tests.
+        cache.clear()
+        self.client = APIClient()
+
+    def signup(self, email="fan@example.com", **extra):
+        return self.client.post(
+            reverse("newsletter"), {"email": email, **extra}, format="json"
+        )
+
+    def test_signup_stores_the_address(self):
+        resp = self.signup("Fan@Example.com")
+        self.assertEqual(resp.status_code, 201)
+        self.assertTrue(resp.data["subscribed"])
+        # Stored lowercased so one person cannot be on the list twice.
+        self.assertTrue(
+            NewsletterSubscriber.objects.filter(email="fan@example.com").exists()
+        )
+
+    def test_signup_is_idempotent(self):
+        self.signup()
+        resp = self.signup()
+        self.assertEqual(resp.status_code, 201)
+        self.assertEqual(NewsletterSubscriber.objects.count(), 1)
+
+    def test_signup_rejects_an_invalid_email(self):
+        resp = self.signup("not-an-email")
+        self.assertEqual(resp.status_code, 400)
+        self.assertEqual(NewsletterSubscriber.objects.count(), 0)
+
+    def test_signup_reactivates_an_unsubscribed_address(self):
+        NewsletterSubscriber.objects.create(email="gone@example.com", is_active=False)
+        resp = self.signup("gone@example.com")
+        self.assertEqual(resp.status_code, 201)
+        subscriber = NewsletterSubscriber.objects.get(email="gone@example.com")
+        self.assertTrue(subscriber.is_active)
+
+    def test_signup_needs_no_account(self):
+        resp = APIClient().post(
+            reverse("newsletter"), {"email": "anon@example.com"}, format="json"
+        )
+        self.assertEqual(resp.status_code, 201)
+
+
+class GuestCheckoutTests(TestCase):
+    """Buying a pack without registering first."""
+
+    def setUp(self):
+        cache.clear()
+        self.client = APIClient()
+
+    def guest_session(self, **overrides):
+        session = {
+            "id": "cs_test_guest",
+            "payment_status": "paid",
+            "amount_total": 15000,
+            "customer_details": {"email": "Guest@Example.com"},
+            "metadata": {"plan_size": "10", "guest": "1"},
+        }
+        session.update(overrides)
+        return session
+
+    @override_settings(
+        STRIPE_SECRET_KEY="sk_test_dummy",
+        STRIPE_PRICE_IDS={1: "price_single", 10: "price_ten", 50: "price_fifty"},
+        FRONTEND_URL="http://localhost:5178",
+    )
+    @patch("gallery.views.stripe.StripeClient")
+    def test_guest_checkout_needs_no_account(self, client_cls):
+        client_cls.return_value.prices.retrieve.return_value = {
+            "unit_amount": 15000,
+            "currency": "usd",
+        }
+        client_cls.return_value.checkout.sessions.create.return_value = SimpleNamespace(
+            url="https://checkout.stripe.test/guest", id="cs_test_guest"
+        )
+        resp = self.client.post(
+            reverse("stripe-guest-checkout-session"), {"plan_size": 10}, format="json"
+        )
+        self.assertEqual(resp.status_code, 201)
+        self.assertEqual(resp.data["url"], "https://checkout.stripe.test/guest")
+
+        params = client_cls.return_value.checkout.sessions.create.call_args.args[0]
+        self.assertEqual(params["metadata"]["guest"], "1")
+        self.assertNotIn("user_id", params["metadata"])
+        # Stripe substitutes the session id on the way back.
+        self.assertIn("{CHECKOUT_SESSION_ID}", params["success_url"])
+
+    @override_settings(
+        STRIPE_SECRET_KEY="sk_test_dummy",
+        STRIPE_PRICE_IDS={10: "price_ten"},
+        FRONTEND_URL="http://localhost:5178",
+    )
+    @patch("gallery.views.stripe.StripeClient")
+    def test_guest_checkout_refuses_a_mismatched_price(self, client_cls):
+        client_cls.return_value.prices.retrieve.return_value = {
+            "unit_amount": 11000,
+            "currency": "usd",
+        }
+        resp = self.client.post(
+            reverse("stripe-guest-checkout-session"), {"plan_size": 10}, format="json"
+        )
+        self.assertEqual(resp.status_code, 500)
+        client_cls.return_value.checkout.sessions.create.assert_not_called()
+
+    @override_settings(STRIPE_SECRET_KEY="")
+    def test_guest_checkout_requires_stripe(self):
+        resp = self.client.post(
+            reverse("stripe-guest-checkout-session"), {"plan_size": 10}, format="json"
+        )
+        self.assertEqual(resp.status_code, 400)
+
+    @override_settings(
+        STRIPE_SECRET_KEY="sk_test_dummy", FRONTEND_URL="http://localhost:5178"
+    )
+    @patch("gallery.views.stripe.StripeClient")
+    def test_claim_creates_the_account_and_grants_credits(self, client_cls):
+        client_cls.return_value.checkout.sessions.retrieve.return_value = (
+            self.guest_session()
+        )
+        resp = self.client.post(
+            reverse("stripe-claim"), {"session_id": "cs_test_guest"}, format="json"
+        )
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.data["status"], "claimed")
+        self.assertEqual(resp.data["email"], "guest@example.com")
+        self.assertEqual(resp.data["credits"], 10)
+        self.assertTrue(resp.data["token"])
+
+        user = get_user_model().objects.get(username="guest@example.com")
+        self.assertFalse(user.has_usable_password())
+        self.assertEqual(user.credit_account.balance, 10)
+
+    @override_settings(
+        STRIPE_SECRET_KEY="sk_test_dummy", FRONTEND_URL="http://localhost:5178"
+    )
+    @patch("gallery.views.stripe.StripeClient")
+    def test_claim_only_works_once(self, client_cls):
+        client_cls.return_value.checkout.sessions.retrieve.return_value = (
+            self.guest_session()
+        )
+        first = self.client.post(
+            reverse("stripe-claim"), {"session_id": "cs_test_guest"}, format="json"
+        )
+        self.assertEqual(first.status_code, 200)
+
+        second = self.client.post(
+            reverse("stripe-claim"), {"session_id": "cs_test_guest"}, format="json"
+        )
+        self.assertEqual(second.status_code, 409)
+        self.assertEqual(second.data["status"], "already_claimed")
+
+        user = get_user_model().objects.get(username="guest@example.com")
+        self.assertEqual(user.credit_account.balance, 10)  # granted once
+
+    @override_settings(
+        STRIPE_SECRET_KEY="sk_test_dummy", FRONTEND_URL="http://localhost:5178"
+    )
+    @patch("gallery.views.stripe.StripeClient")
+    def test_claim_never_hands_a_token_to_an_existing_account(self, client_cls):
+        existing = get_user_model().objects.create_user(
+            username="guest@example.com",
+            email="guest@example.com",
+            password="password123",
+        )
+        CreditAccount.objects.create(user=existing, balance=0)
+        client_cls.return_value.checkout.sessions.retrieve.return_value = (
+            self.guest_session()
+        )
+        resp = self.client.post(
+            reverse("stripe-claim"), {"session_id": "cs_test_guest"}, format="json"
+        )
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.data["status"], "existing_account")
+        self.assertNotIn("token", resp.data)
+        # The money still turns into credits on the account they own.
+        existing.credit_account.refresh_from_db()
+        self.assertEqual(existing.credit_account.balance, 10)
+
+    @override_settings(
+        STRIPE_SECRET_KEY="sk_test_dummy", FRONTEND_URL="http://localhost:5178"
+    )
+    @patch("gallery.views.stripe.StripeClient")
+    def test_claim_waits_for_an_unpaid_session(self, client_cls):
+        client_cls.return_value.checkout.sessions.retrieve.return_value = (
+            self.guest_session(payment_status="unpaid")
+        )
+        resp = self.client.post(
+            reverse("stripe-claim"), {"session_id": "cs_test_guest"}, format="json"
+        )
+        self.assertEqual(resp.status_code, 202)
+        self.assertEqual(resp.data["status"], "pending")
+        self.assertFalse(
+            get_user_model().objects.filter(username="guest@example.com").exists()
+        )
+
+    @override_settings(
+        STRIPE_SECRET_KEY="sk_test_dummy", FRONTEND_URL="http://localhost:5178"
+    )
+    @patch("gallery.views.stripe.StripeClient")
+    def test_claim_ignores_a_signed_in_checkout(self, client_cls):
+        session = self.guest_session()
+        session["metadata"] = {"plan_size": "10", "user_id": "someone"}
+        client_cls.return_value.checkout.sessions.retrieve.return_value = session
+        resp = self.client.post(
+            reverse("stripe-claim"), {"session_id": "cs_test_guest"}, format="json"
+        )
+        self.assertEqual(resp.status_code, 400)
+
+    @override_settings(
+        STRIPE_SECRET_KEY="sk_test_dummy", FRONTEND_URL="http://localhost:5178"
+    )
+    @patch("gallery.views.stripe.StripeClient")
+    def test_claim_then_set_password_allows_a_normal_login(self, client_cls):
+        client_cls.return_value.checkout.sessions.retrieve.return_value = (
+            self.guest_session()
+        )
+        claimed = self.client.post(
+            reverse("stripe-claim"), {"session_id": "cs_test_guest"}, format="json"
+        )
+        token = claimed.data["token"]
+
+        self.client.credentials(HTTP_AUTHORIZATION=f"Token {token}")
+        resp = self.client.post(
+            reverse("auth-set-password"), {"password": "a-good-password"}, format="json"
+        )
+        self.assertEqual(resp.status_code, 200)
+
+        self.client.credentials()  # back to anonymous
+        login = self.client.post(
+            reverse("auth-login"),
+            {"email": "guest@example.com", "password": "a-good-password"},
+            format="json",
+        )
+        self.assertEqual(login.status_code, 200)
+        self.assertEqual(login.data["user"]["credits"], 10)
+
+    @override_settings(STRIPE_WEBHOOK_SECRET="whsec_test")
+    @patch("gallery.views.stripe.Webhook.construct_event")
+    def test_webhook_creates_the_account_for_a_guest_session(self, construct):
+        """The webhook usually lands before the buyer's claim does."""
+        construct.return_value = {
+            "type": "checkout.session.completed",
+            "data": {"object": self.guest_session()},
+        }
+        resp = APIClient().post(
+            reverse("stripe-webhook"),
+            data=b"{}",
+            content_type="application/json",
+            HTTP_STRIPE_SIGNATURE="sig",
+        )
+        self.assertEqual(resp.status_code, 200)
+
+        user = get_user_model().objects.get(username="guest@example.com")
+        self.assertEqual(user.credit_account.balance, 10)
+        self.assertFalse(user.has_usable_password())
+
+        # And the claim can still hand out the token afterwards.
+        with override_settings(STRIPE_SECRET_KEY="sk_test_dummy"), patch(
+            "gallery.views.stripe.StripeClient"
+        ) as client_cls:
+            client_cls.return_value.checkout.sessions.retrieve.return_value = (
+                self.guest_session()
+            )
+            claimed = APIClient().post(
+                reverse("stripe-claim"), {"session_id": "cs_test_guest"}, format="json"
+            )
+        self.assertEqual(claimed.status_code, 200)
+        self.assertEqual(claimed.data["credits"], 10)  # not double-granted
+
+
+@override_settings(STRIPE_SECRET_KEY="sk_test_dummy")
+class SimulatedPaymentGuardTests(TestCase):
+    """The free-credits endpoint must be unreachable once Stripe is live."""
+
+    def test_subscribe_refuses_when_stripe_is_configured(self):
+        user = get_user_model().objects.create_user(
+            username="paid@example.com", email="paid@example.com", password="password123"
+        )
+        CreditAccount.objects.create(user=user, balance=0)
+        client = APIClient()
+        client.force_authenticate(user)
+        resp = client.post(reverse("subscribe"), {"plan_size": 50}, format="json")
+        self.assertEqual(resp.status_code, 400)
+        user.credit_account.refresh_from_db()
+        self.assertEqual(user.credit_account.balance, 0)
+        self.assertFalse(Subscription.objects.exists())

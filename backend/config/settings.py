@@ -220,6 +220,13 @@ REST_FRAMEWORK = {
         "rest_framework.renderers.BrowsableAPIRenderer",
     ],
     "DEFAULT_SCHEMA_CLASS": "rest_framework.schemas.openapi.AutoSchema",
+    # Only the views that opt in (ScopedRateThrottle) are throttled; these are
+    # the public write endpoints, so a bot cannot hammer them.
+    "DEFAULT_THROTTLE_RATES": {
+        "newsletter": "10/hour",
+        "guest-checkout": "10/hour",
+        "claim": "20/hour",
+    },
 }
 
 

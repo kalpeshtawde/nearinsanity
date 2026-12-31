@@ -31,7 +31,8 @@ import {
   type V2Cartoon,
 } from './data';
 import { NI2_CSS } from './styles';
-import { fetchHeroCartoons } from '../gallery-api';
+import { fetchHeroCartoons, useCatalogCount } from '../gallery-api';
+import { subscribeToNewsletter } from '../auth';
 import type { Cartoon } from '../cartoon-data';
 
 type ReactionKey = 'laugh' | 'heart' | 'mind';
@@ -83,9 +84,11 @@ function scrollToId(id: string) {
 function Hero({
   items,
   onOpen,
+  catalogCount,
 }: {
   items: V2Cartoon[];
   onOpen: (cartoon: V2Cartoon) => void;
+  catalogCount: number | null;
 }) {
   const secondary = items[0] ?? V2_CARTOONS[0];
   const third = items[1] ?? V2_CARTOONS[3];
@@ -141,7 +144,8 @@ function Hero({
           <Reveal delay={330}>
             <ul className="ni2-hero__proof">
               <li>
-                <Icon name="layers" size={15} /> 50+ panels
+                <Icon name="layers" size={15} />{' '}
+                {catalogCount === null ? 'Full catalog' : `${catalogCount} panels`}
               </li>
               <li>
                 <Icon name="shield" size={15} /> Commercial license
@@ -448,6 +452,7 @@ function Gallery({
   items,
   onOpen,
   onShare,
+  catalogCount,
 }: {
   filter: GalleryTab;
   setFilter: (filter: GalleryTab) => void;
@@ -456,6 +461,7 @@ function Gallery({
   items: V2Cartoon[];
   onOpen: (cartoon: V2Cartoon) => void;
   onShare: (cartoon: V2Cartoon) => void;
+  catalogCount: number | null;
 }) {
   return (
     <section className="ni2-section ni2-gallery" id="cartoons">
@@ -519,8 +525,10 @@ function Gallery({
 
         <p className="ni2-gallery__note">
           <Icon name="sparkle" size={16} />
-          Every panel here is from Bob’s published catalog. See all 33
-          cartoons in the <a href="/gallery">full gallery</a>.
+          Every panel here is from Bob’s published catalog.
+          {catalogCount !== null && ` See all ${catalogCount} cartoons`}
+          {catalogCount === null && ' See the whole catalog'} in the{' '}
+          <a href="/gallery">full gallery</a>.
         </p>
       </div>
     </section>
@@ -1128,16 +1136,25 @@ function Blog() {
 
 function Newsletter() {
   const [email, setEmail] = useState('');
+  const [state, setState] = useState<'idle' | 'saving' | 'done' | 'error'>('idle');
+  const [error, setError] = useState<string | null>(null);
 
-  const submit = (e: FormEvent) => {
+  const submit = async (e: FormEvent) => {
     e.preventDefault();
     const value = email.trim();
     if (!value) return;
-    const subject = encodeURIComponent('Add me to the Friday cartoon');
-    const body = encodeURIComponent(
-      `Please add ${value} to the Friday cartoon list.`,
-    );
-    window.location.href = `mailto:${CONTACT.email}?subject=${subject}&body=${body}`;
+    setState('saving');
+    setError(null);
+    try {
+      await subscribeToNewsletter(value, 'homepage');
+      setEmail('');
+      setState('done');
+    } catch (err) {
+      setState('error');
+      setError(
+        err instanceof Error ? err.message : 'Could not add you to the list.',
+      );
+    }
   };
 
   return (
@@ -1161,26 +1178,43 @@ function Newsletter() {
         </Reveal>
 
         <Reveal delay={110} className="ni2-news__formwrap">
-          <form className="ni2-news__form" onSubmit={submit} noValidate>
-            <label htmlFor="ni2-news-email">Email address</label>
-            <div className="ni2-news__row">
-              <input
-                id="ni2-news-email"
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="you@yourbusiness.com"
-              />
-              <button type="submit" className="ni2-btn ni2-btn--ink">
-                Sign me up
-                <Icon name="send" size={17} />
-              </button>
+          {state === 'done' ? (
+            <div className="ni2-news__form" role="status">
+              <p className="ni2-news__fine">
+                You&rsquo;re on the list. The next panel lands Friday.
+              </p>
             </div>
-            <p className="ni2-news__fine">
-              This opens your email app with the request ready to send. Bob adds
-              you by hand.
-            </p>
-          </form>
+          ) : (
+            <form className="ni2-news__form" onSubmit={submit} noValidate>
+              <label htmlFor="ni2-news-email">Email address</label>
+              <div className="ni2-news__row">
+                <input
+                  id="ni2-news-email"
+                  type="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="you@yourbusiness.com"
+                  required
+                />
+                <button
+                  type="submit"
+                  className="ni2-btn ni2-btn--ink"
+                  disabled={state === 'saving'}
+                >
+                  {state === 'saving' ? 'Adding…' : 'Sign me up'}
+                  <Icon name="send" size={17} />
+                </button>
+              </div>
+              {error && (
+                <p className="ni2-news__fine" role="alert">
+                  {error}
+                </p>
+              )}
+              <p className="ni2-news__fine">
+                One email every Friday. Unsubscribe any time.
+              </p>
+            </form>
+          )}
         </Reveal>
       </div>
       <span className="ni2-news__sticker" aria-hidden="true">
@@ -1329,6 +1363,9 @@ export function HomeV2() {
   );
 
   const progress = useScrollProgress();
+  // The catalog size is read from the gallery API, never hardcoded: the old
+  // copy said "50+" while the gallery showed 33.
+  const catalogCount = useCatalogCount();
 
   const heroItems = useMemo(() => {
     const seen = new Set<string>();
@@ -1473,6 +1510,7 @@ export function HomeV2() {
         <Hero
           items={heroItems}
           onOpen={(cartoon) => openCartoon(cartoon, heroItems)}
+          catalogCount={catalogCount}
         />
         <Ticker />
         <Business />
@@ -1487,7 +1525,13 @@ export function HomeV2() {
 
         <section className="ni2-stats" aria-label="Near Insanity at a glance">
           <div className="ni2-shell ni2-stats__inner">
-            {STATS.map((stat) => (
+            {[
+              {
+                value: catalogCount === null ? '—' : String(catalogCount),
+                label: 'cartoons in the catalog',
+              },
+              ...STATS,
+            ].map((stat) => (
               <div className="ni2-stat" key={stat.label}>
                 <strong>{stat.value}</strong>
                 <span>{stat.label}</span>
@@ -1506,6 +1550,7 @@ export function HomeV2() {
           items={items}
           onOpen={openCartoon}
           onShare={shareCartoon}
+          catalogCount={catalogCount}
         />
 
         <CaptionContest />

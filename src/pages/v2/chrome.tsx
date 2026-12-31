@@ -459,19 +459,23 @@ export function Footer() {
               Your daily dose of absurdity. Hand-drawn cartoons for people who
               take laughing seriously.
             </p>
-            <div className="ni2-socials">
-              {SOCIALS.map((social) => (
-                <button
-                  key={social.name}
-                  type="button"
-                  className="ni2-social"
-                  aria-label={`${social.name} — link coming soon`}
-                  title={`${social.name} — link coming soon`}
-                >
-                  <Icon name={social.icon} size={18} />
-                </button>
-              ))}
-            </div>
+            {SOCIALS.some((social) => social.href) && (
+              <div className="ni2-socials">
+                {SOCIALS.filter((social) => social.href).map((social) => (
+                  <a
+                    key={social.name}
+                    className="ni2-social"
+                    href={social.href}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-label={social.name}
+                    title={social.name}
+                  >
+                    <Icon name={social.icon} size={18} />
+                  </a>
+                ))}
+              </div>
+            )}
           </div>
 
           <div className="ni2-footer__cols">

@@ -39,9 +39,11 @@ import { useAuth } from './auth';
 /** Shows a confirmation after returning from Stripe Checkout. */
 function StripeReturnBanner() {
   const { refresh } = useAuth();
-  const [visible, setVisible] = useState(
-    () => new URLSearchParams(window.location.search).get('status') === 'success',
-  );
+  const [visible, setVisible] = useState(() => {
+    const params = new URLSearchParams(window.location.search);
+    // A guest purchase carries the session id and gets its own claim screen.
+    return params.get('status') === 'success' && !params.get('session_id');
+  });
 
   useEffect(() => {
     if (!visible) return;

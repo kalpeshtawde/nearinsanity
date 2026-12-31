@@ -6,6 +6,7 @@ from rest_framework import serializers
 from .models import (
     CreditAccount,
     GalleryImage,
+    NewsletterSubscriber,
     Order,
     OrderItem,
     Subscription,
@@ -195,3 +196,24 @@ class SubscriptionSerializer(serializers.ModelSerializer):
     class Meta:
         model = Subscription
         fields = ("id", "plan_size", "amount", "credits_granted", "created_at")
+
+
+class NewsletterSerializer(serializers.Serializer):
+    """Public newsletter signup — email plus an optional source label."""
+
+    email = serializers.EmailField()
+    source = serializers.CharField(
+        max_length=50, required=False, allow_blank=True, default="site"
+    )
+
+    def validate_email(self, value: str) -> str:
+        return value.strip().lower()
+
+    def create(self, validated_data):
+        return NewsletterSubscriber.objects.create(**validated_data)
+
+
+class SetPasswordSerializer(serializers.Serializer):
+    """Used by a guest buyer to give their new account a real password."""
+
+    password = serializers.CharField(min_length=8, write_only=True)

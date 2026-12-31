@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import type { Cartoon } from './cartoon-data';
 
 /**
@@ -48,18 +49,64 @@ function toCartoon(dto: GalleryImageDto): Cartoon | null {
 /**
  * Fetch published gallery images. Throws on network/HTTP errors so callers
  * can fall back to the bundled static list.
+ *
+ * Follows DRF's `next` links: the API paginates at 50, so reading only the
+ * first page would silently hide every cartoon after the fiftieth.
  */
 export async function fetchGalleryCartoons(): Promise<Cartoon[]> {
+  const results: GalleryImageDto[] = [];
+  let url: string | null = `${API_BASE}/api/v1/gallery/`;
+
+  while (url) {
+    const res = await fetch(url, {
+      // Public endpoint — no cookies needed (avoids session/CSRF interference).
+      credentials: 'omit',
+      headers: { Accept: 'application/json' },
+    });
+    if (!res.ok) throw new Error(`gallery API responded ${res.status}`);
+    const data = (await res.json()) as GalleryListResponse;
+    results.push(...data.results);
+    url = data.next;
+  }
+
+  return results.map(toCartoon).filter((c): c is Cartoon => c !== null);
+}
+
+/** How many cartoons are published right now. */
+export async function fetchGalleryCount(): Promise<number> {
   const res = await fetch(`${API_BASE}/api/v1/gallery/`, {
-    // Public endpoint — no cookies needed (avoids session/CSRF interference).
     credentials: 'omit',
     headers: { Accept: 'application/json' },
   });
   if (!res.ok) throw new Error(`gallery API responded ${res.status}`);
   const data = (await res.json()) as GalleryListResponse;
-  return data.results
-    .map(toCartoon)
-    .filter((c): c is Cartoon => c !== null);
+  return data.count;
+}
+
+/**
+ * The live catalog size, or null until the API answers.
+ *
+ * Every "N cartoons" on the site reads from this, so the number cannot drift
+ * away from the gallery again.
+ */
+export function useCatalogCount(): number | null {
+  const [count, setCount] = useState<number | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    fetchGalleryCount()
+      .then((n) => {
+        if (alive) setCount(n);
+      })
+      .catch(() => {
+        /* API unavailable — callers keep their neutral wording */
+      });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  return count;
 }
 /**
  * Images for the homepage pack showcase: admin-flagged cartoons first,

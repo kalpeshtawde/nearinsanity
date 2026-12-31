@@ -150,13 +150,18 @@ class CreditTransaction(models.Model):
 
 
 class Subscription(models.Model):
-    """A funnel plan purchase. Payment is simulated for now."""
+    """A funnel plan purchase — a Stripe payment, or a simulated one in local dev.
+
+    Guest purchases (no account at checkout time) create the account from the
+    email Stripe collected; `claimed_at` records the one time that buyer
+    exchanged the Checkout session for a token.
+    """
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="subscriptions"
     )
-    plan_size = models.PositiveIntegerField(help_text="10 / 20 / 30 / 50 cartoons")
+    plan_size = models.PositiveIntegerField(help_text="1 / 10 / 50 cartoons")
     amount = models.DecimalField(max_digits=10, decimal_places=2)
     credits_granted = models.PositiveIntegerField()
     provider = models.CharField(
@@ -169,10 +174,24 @@ class Subscription(models.Model):
         db_index=True,
         help_text="Stripe Checkout session that paid for this (idempotency key).",
     )
+    claimed_at = models.DateTimeField(
+        null=True,
+        blank=True,
+        help_text="When a guest buyer exchanged this session for an account token.",
+    )
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
         ordering = ["-created_at"]
+        constraints = [
+            # Two Stripe deliveries for the same session must not grant twice,
+            # even when they race each other.
+            models.UniqueConstraint(
+                fields=["stripe_session_id"],
+                condition=~models.Q(stripe_session_id=""),
+                name="unique_stripe_session_id",
+            )
+        ]
 
     def __str__(self) -> str:
         return f"{self.user.email or self.user.username}: {self.plan_size}-pack"
@@ -262,3 +281,40 @@ class Membership(models.Model):
         if self.current_period_end is None:
             return True
         return self.current_period_end > timezone.now()
+
+
+class NewsletterSubscriber(models.Model):
+    """One person on the Friday cartoon email list.
+
+    The storefront posts an address here instead of opening a mailto: link, so
+    the list lives in one place and Bob can export it from the admin rather
+    than copying addresses out of his inbox. Sending is still done by hand.
+    """
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    email = models.EmailField(unique=True)
+    source = models.CharField(
+        max_length=50,
+        blank=True,
+        default="site",
+        help_text="Where the signup came from, e.g. “homepage”.",
+    )
+    is_active = models.BooleanField(
+        default=True,
+        help_text="Untick to keep the address on file but stop mailing it.",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        verbose_name = "newsletter subscriber"
+        verbose_name_plural = "newsletter subscribers"
+
+    def __str__(self) -> str:
+        return self.email
+
+    def save(self, *args, **kwargs) -> None:
+        # Postgres compares unique values case-sensitively, so store one form.
+        self.email = (self.email or "").strip().lower()
+        super().save(*args, **kwargs)

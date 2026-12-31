@@ -1339,6 +1339,39 @@ export const NI_CSS = `
   outline-offset: 2px;
 }
 
+/* Buy action under each gallery card. The checkbox sits above it, still in the
+   bottom-right corner of the card itself. */
+.ni-card-wrap--buy .ni-select-check {
+  bottom: 66px;
+}
+
+.ni-card__buy-btn {
+  display: block;
+  width: 100%;
+  margin-top: 8px;
+  padding: 11px 14px;
+  font-family: inherit;
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: #fff;
+  background: var(--ni-red);
+  border: 2px solid var(--ni-ink);
+  border-radius: 6px;
+  box-shadow: 3px 3px 0 rgba(38, 32, 26, 0.28);
+  cursor: pointer;
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.ni-card__buy-btn:hover {
+  transform: translateY(-2px);
+  box-shadow: 5px 5px 0 rgba(38, 32, 26, 0.28);
+}
+
+.ni-card__buy-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
 /* Floating selection bar (bottom center, visible once items are picked). */
 .ni-select-bar {
   position: fixed;
