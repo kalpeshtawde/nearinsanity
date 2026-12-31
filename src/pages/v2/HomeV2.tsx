@@ -131,13 +131,8 @@ function Hero({
           </Reveal>
           <Reveal delay={250}>
             <div className="ni2-hero__actions">
-              <a className="ni2-btn ni2-btn--lime ni2-btn--lg" href="/cartoon">
-                Get a cartoon — $20
-                <Icon name="arrowRight" size={19} />
-              </a>
-              <a className="ni2-btn ni2-btn--ghost ni2-btn--lg" href="/gallery">
+              <a className="ni2-btn ni2-btn--lime ni2-btn--lg" href="/gallery">
                 Browse all cartoons
-                <Icon name="arrowUpRight" size={18} />
               </a>
             </div>
           </Reveal>
