@@ -42,7 +42,14 @@ export interface CheckoutResult {
  * - `pending`          Stripe has not settled the payment yet
  */
 export type ClaimResult =
-  | { status: 'claimed'; email: string; credits: number; account: Account }
+  | {
+      status: 'claimed';
+      email: string;
+      credits: number;
+      account: Account;
+      /** Whether the "set a password" email actually went out. */
+      welcomeEmailSent: boolean;
+    }
   | { status: 'existing_account'; email: string }
   | { status: 'already_claimed'; email: string; detail?: string }
   | { status: 'pending' };
@@ -67,6 +74,12 @@ interface AuthContextValue {
   claimPurchase: (sessionId: string) => Promise<ClaimResult>;
   /** Give the account a password (guest buyers start without one). */
   setPassword: (password: string) => Promise<void>;
+  /** Finish the emailed "set a password" link and sign in. */
+  setPasswordWithToken: (
+    uid: string,
+    token: string,
+    password: string,
+  ) => Promise<Account>;
   /** Redirect to Stripe Checkout for the All-Access membership. */
   startMembershipCheckout: () => Promise<void>;
   /** Redirect to Stripe's billing portal to manage or cancel the membership. */
@@ -290,6 +303,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         email?: string;
         credits?: number;
         user?: Account;
+        welcome_email_sent?: boolean;
       };
       if (body.status === 'claimed' && body.token && body.user) {
         window.localStorage.setItem(TOKEN_KEY, body.token);
@@ -300,6 +314,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           email: body.email ?? body.user.email,
           credits: body.credits ?? body.user.credits,
           account: body.user,
+          welcomeEmailSent: Boolean(body.welcome_email_sent),
         };
       }
       if (body.status === 'existing_account') {
@@ -319,6 +334,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       });
     },
     [token],
+  );
+
+  const setPasswordWithToken = useCallback(
+    async (uid: string, resetToken: string, password: string) => {
+      const res = await api<{ token: string; user: Account }>(
+        '/api/v1/auth/set-password-with-token/',
+        { method: 'POST', body: { uid, token: resetToken, password } },
+      );
+      window.localStorage.setItem(TOKEN_KEY, res.token);
+      setToken(res.token);
+      setAccount(res.user);
+      return res.user;
+    },
+    [],
   );
 
   const startMembershipCheckout = useCallback(async () => {
@@ -372,6 +401,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       startGuestCheckout,
       claimPurchase,
       setPassword,
+      setPasswordWithToken,
       startMembershipCheckout,
       openBillingPortal,
       checkout,
@@ -390,6 +420,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       startGuestCheckout,
       claimPurchase,
       setPassword,
+      setPasswordWithToken,
       startMembershipCheckout,
       openBillingPortal,
       checkout,

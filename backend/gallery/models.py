@@ -179,6 +179,13 @@ class Subscription(models.Model):
         blank=True,
         help_text="When a guest buyer exchanged this session for an account token.",
     )
+    welcome_email_sent = models.BooleanField(
+        default=False,
+        help_text=(
+            "Whether the 'set a password' email went out. Only guest purchases "
+            "send one, and only once."
+        ),
+    )
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

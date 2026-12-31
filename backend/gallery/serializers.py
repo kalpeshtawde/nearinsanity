@@ -217,3 +217,11 @@ class SetPasswordSerializer(serializers.Serializer):
     """Used by a guest buyer to give their new account a real password."""
 
     password = serializers.CharField(min_length=8, write_only=True)
+
+
+class PasswordTokenSerializer(serializers.Serializer):
+    """The uid + signed token from the welcome email, plus the new password."""
+
+    uid = serializers.CharField()
+    token = serializers.CharField()
+    password = serializers.CharField(min_length=8, write_only=True)

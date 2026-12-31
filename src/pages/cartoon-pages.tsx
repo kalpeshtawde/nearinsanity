@@ -475,6 +475,7 @@ function GuestClaim({ sessionId }: { sessionId: string }) {
   >(account ? 'claimed' : 'claiming');
   const [email, setEmail] = useState(account?.email ?? '');
   const [credits, setCredits] = useState(account?.credits ?? 0);
+  const [emailed, setEmailed] = useState(false);
   const [detail, setDetail] = useState('');
   const [password, setPasswordValue] = useState('');
   const [pwState, setPwState] = useState<'idle' | 'saving' | 'saved'>('idle');
@@ -499,6 +500,7 @@ function GuestClaim({ sessionId }: { sessionId: string }) {
           setState('claimed');
           setEmail(res.email);
           setCredits(res.credits);
+          setEmailed(res.welcomeEmailSent);
         } else if (res.status === 'existing_account') {
           setState('existing');
           setEmail(res.email);
@@ -637,8 +639,9 @@ function GuestClaim({ sessionId }: { sessionId: string }) {
         <div className="ni-auth-card__head">
           <h2 className="ni-auth-card__title">Keep this account</h2>
           <p>
-            You can start picking cartoons right now. Set a password if you want
-            to sign in again from another browser.
+            {emailed
+              ? `We've emailed a sign-in link to ${email}. It also lets you set a password — or set one here now.`
+              : 'You can start picking cartoons right now. Set a password if you want to sign in again from another browser — without one, this browser is the only way back in.'}
           </p>
         </div>
 
@@ -1689,6 +1692,118 @@ function AuthMembershipSummary() {
   );
 }
 
+/**
+ * The page behind the link in a guest buyer's welcome email.
+ *
+ * The link carries a signed, expiring token, so it is the whole credential:
+ * setting a password here also signs them in.
+ */
+function ResetPasswordPanel({ uid, token }: { uid: string; token: string }) {
+  const { setPasswordWithToken } = useAuth();
+  const [password, setPassword] = useState('');
+  const [confirm, setConfirm] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState(false);
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (password.length < 8) {
+      setError('Use at least 8 characters.');
+      return;
+    }
+    if (password !== confirm) {
+      setError('The two passwords do not match.');
+      return;
+    }
+    setError(null);
+    setBusy(true);
+    try {
+      await setPasswordWithToken(uid, token, password);
+      setDone(true);
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : 'That link did not work.',
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (done) {
+    return (
+      <section className="ni-section ni-section--band ni-page-head">
+        <SectionHeading
+          kicker="Account"
+          title="Password set."
+          blurb="You're signed in. Your credits are on this account, so pick the cartoons you want."
+        />
+        <div className="ni-auth-actions">
+          <a className="ni-btn ni-btn--primary" href="/gallery">
+            Browse the gallery <span aria-hidden="true">→</span>
+          </a>
+          <a className="ni-btn ni-btn--outline" href="/checkout">
+            Go to checkout
+          </a>
+        </div>
+      </section>
+    );
+  }
+
+  return (
+    <section className="ni-section ni-section--band ni-page-head">
+      <SectionHeading
+        kicker="Account"
+        title="Choose a password."
+        blurb="This is the link from your Near Insanity email. Set a password and you'll be signed in straight away."
+      />
+      <div className="ni-auth-card ni-auth-card--wide">
+        <form className="ni-auth-form" onSubmit={submit}>
+          <div className="ni-auth-field">
+            <label htmlFor="ni-reset-password">Password</label>
+            <input
+              id="ni-reset-password"
+              type="password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              autoComplete="new-password"
+              minLength={8}
+              required
+            />
+          </div>
+          <div className="ni-auth-field">
+            <label htmlFor="ni-reset-confirm">Password again</label>
+            <input
+              id="ni-reset-confirm"
+              type="password"
+              value={confirm}
+              onChange={(e) => setConfirm(e.target.value)}
+              autoComplete="new-password"
+              minLength={8}
+              required
+            />
+          </div>
+          {error && (
+            <p className="ni-auth-error" role="alert">
+              {error}
+            </p>
+          )}
+          <button
+            type="submit"
+            className="ni-btn ni-btn--primary ni-auth-submit"
+            disabled={busy}
+          >
+            {busy ? 'Saving…' : 'Set password & sign in'}
+          </button>
+          <p className="ni-auth-hint">
+            Use at least 8 characters. You can change it later from your account.
+          </p>
+        </form>
+      </div>
+    </section>
+  );
+}
+
 export function SigninPage() {
   const {
     account,
@@ -1720,6 +1835,10 @@ export function SigninPage() {
   const plan =
     planParam === 1 || PACKS.some((p) => p.size === planParam) ? planParam : null;
   const next = params.get('next') || '/checkout';
+
+  // The welcome email links here with a signed "set a password" token.
+  const resetRaw = params.get('reset') ?? '';
+  const reset = resetRaw.includes('.') ? resetRaw.split('.', 2) : null;
 
   // Show the live catalog when it is reachable; the bundled panels fill in.
   useEffect(() => {
@@ -1755,6 +1874,11 @@ export function SigninPage() {
     setError(null);
     setEmailTaken(false);
   };
+
+  // After every hook, so the reset link can short-circuit the rest of the page.
+  if (reset) {
+    return <ResetPasswordPanel uid={reset[0]} token={reset[1]} />;
+  }
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();

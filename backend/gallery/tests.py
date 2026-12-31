@@ -1,9 +1,11 @@
+import re
 from io import BytesIO
 from types import SimpleNamespace
 from unittest.mock import patch
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
+from django.core import mail
 from django.core.cache import cache
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import Client, TestCase, override_settings
@@ -1234,3 +1236,115 @@ class SimulatedPaymentGuardTests(TestCase):
         user.credit_account.refresh_from_db()
         self.assertEqual(user.credit_account.balance, 0)
         self.assertFalse(Subscription.objects.exists())
+
+
+@override_settings(
+    STRIPE_SECRET_KEY="sk_test_dummy",
+    FRONTEND_URL="http://localhost:5178",
+    EMAIL_HOST="smtp.example.com",
+    EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend",
+    DEFAULT_FROM_EMAIL="info@nearinsanity.test",
+)
+class GuestWelcomeEmailTests(TestCase):
+    """The email is the only way back in for a guest buyer, so test the chain."""
+
+    def setUp(self):
+        cache.clear()
+        mail.outbox = []
+        self.client = APIClient()
+
+    def guest_session(self):
+        return {
+            "id": "cs_test_guest",
+            "payment_status": "paid",
+            "amount_total": 15000,
+            "customer_details": {"email": "guest@example.com"},
+            "metadata": {"plan_size": "10", "guest": "1"},
+        }
+
+    def claim(self):
+        with patch("gallery.views.stripe.StripeClient") as client_cls:
+            client_cls.return_value.checkout.sessions.retrieve.return_value = (
+                self.guest_session()
+            )
+            return self.client.post(
+                reverse("stripe-claim"),
+                {"session_id": "cs_test_guest"},
+                format="json",
+            )
+
+    def test_guest_purchase_emails_a_sign_in_link(self):
+        resp = self.claim()
+        self.assertEqual(resp.status_code, 200)
+        self.assertTrue(resp.data["welcome_email_sent"])
+
+        self.assertEqual(len(mail.outbox), 1)
+        message = mail.outbox[0]
+        self.assertEqual(message.to, ["guest@example.com"])
+        self.assertEqual(message.from_email, "info@nearinsanity.test")
+        self.assertIn("10 credits", message.body)
+        self.assertIn("/signin?reset=", message.body)
+        # The gallery link is how they actually spend the credits.
+        self.assertIn("http://localhost:5178/gallery", message.body)
+
+    def test_the_emailed_link_sets_a_password_and_signs_in(self):
+        self.claim()
+        link = re.search(r"http\S+/signin\?reset=\S+", mail.outbox[0].body).group(0)
+        uid, token = link.split("reset=", 1)[1].split(".", 1)
+
+        resp = APIClient().post(
+            reverse("auth-set-password-with-token"),
+            {"uid": uid, "token": token, "password": "brand-new-pass"},
+            format="json",
+        )
+        self.assertEqual(resp.status_code, 200)
+        self.assertTrue(resp.data["token"])
+        self.assertEqual(resp.data["user"]["credits"], 10)
+
+        # The link is single-use: changing the password invalidates the token.
+        again = APIClient().post(
+            reverse("auth-set-password-with-token"),
+            {"uid": uid, "token": token, "password": "another-password"},
+            format="json",
+        )
+        self.assertEqual(again.status_code, 400)
+
+        login = APIClient().post(
+            reverse("auth-login"),
+            {"email": "guest@example.com", "password": "brand-new-pass"},
+            format="json",
+        )
+        self.assertEqual(login.status_code, 200)
+
+    def test_a_tampered_link_is_refused(self):
+        self.claim()
+        link = re.search(r"http\S+/signin\?reset=\S+", mail.outbox[0].body).group(0)
+        uid, token = link.split("reset=", 1)[1].split(".", 1)
+
+        resp = APIClient().post(
+            reverse("auth-set-password-with-token"),
+            {"uid": uid, "token": token + "x", "password": "brand-new-pass"},
+            format="json",
+        )
+        self.assertEqual(resp.status_code, 400)
+
+    @override_settings(EMAIL_HOST="")
+    def test_without_smtp_the_email_is_not_promised(self):
+        mail.outbox = []
+        resp = self.claim()
+        self.assertEqual(resp.status_code, 200)
+        self.assertFalse(resp.data["welcome_email_sent"])
+        self.assertEqual(len(mail.outbox), 0)
+
+    @override_settings(EMAIL_HOST="")
+    def test_an_existing_account_gets_no_welcome_email(self):
+        user = get_user_model().objects.create_user(
+            username="guest@example.com",
+            email="guest@example.com",
+            password="password123",
+        )
+        CreditAccount.objects.create(user=user, balance=0)
+        mail.outbox = []
+        resp = self.claim()
+        self.assertEqual(resp.data["status"], "existing_account")
+        self.assertEqual(len(mail.outbox), 0)

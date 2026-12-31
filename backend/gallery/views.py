@@ -4,7 +4,10 @@ import logging
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
+from django.contrib.auth.tokens import default_token_generator
 from django.shortcuts import get_object_or_404
+from django.utils.encoding import force_str
+from django.utils.http import urlsafe_base64_decode
 from rest_framework import generics, viewsets
 from rest_framework.permissions import IsAdminUser
 from rest_framework.response import Response
@@ -138,6 +141,7 @@ from .serializers import (  # noqa: E402
     LoginSerializer,
     NewsletterSerializer,
     OrderSerializer,
+    PasswordTokenSerializer,
     RegisterSerializer,
     SetPasswordSerializer,
     SubscribeSerializer,
@@ -252,6 +256,50 @@ class SetPasswordView(APIView):
         request.user.set_password(serializer.validated_data["password"])
         request.user.save(update_fields=["password"])
         return Response({"ok": True})
+
+
+class SetPasswordWithTokenView(APIView):
+    """Set a password from the link in the welcome email.
+
+    A guest buyer's account is created without a password, and the email is the
+    only way back in from another browser. The link carries Django's signed
+    password-reset token, so it expires (three days) and stops working as soon
+    as the password is set. Succeeding signs the buyer in, which is what they
+    came for.
+    """
+
+    permission_classes = [AllowAny]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "claim"
+
+    def post(self, request):
+        serializer = PasswordTokenSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+
+        user = None
+        try:
+            user = User.objects.get(pk=force_str(urlsafe_base64_decode(data["uid"])))
+        except (User.DoesNotExist, ValueError, TypeError, UnicodeDecodeError):
+            user = None
+
+        if user is None or not default_token_generator.check_token(
+            user, data["token"]
+        ):
+            return Response(
+                {
+                    "detail": (
+                        "That link has expired or already been used. Email Bob "
+                        "and he will send a new one."
+                    )
+                },
+                status=400,
+            )
+
+        user.set_password(data["password"])
+        user.save(update_fields=["password"])
+        token, _ = Token.objects.get_or_create(user=user)
+        return Response({"token": token.key, "user": _user_payload(user)})
 
 
 class MeView(APIView):
@@ -395,6 +443,8 @@ from django.contrib.auth import get_user_model  # noqa: E402
 from django.db import IntegrityError  # noqa: E402
 from django.utils import timezone  # noqa: E402
 
+from .emails import send_guest_welcome  # noqa: E402
+
 User = get_user_model()
 
 # The Stripe redirect puts the session id in the URL; this is the placeholder
@@ -517,7 +567,7 @@ def _fulfil_paid_session(session) -> tuple[object | None, bool]:
 
         try:
             with transaction.atomic():
-                Subscription.objects.create(
+                subscription = Subscription.objects.create(
                     user=user,
                     plan_size=plan_size,
                     amount=amount,
@@ -541,7 +591,17 @@ def _fulfil_paid_session(session) -> tuple[object | None, bool]:
             balance_after=account.balance,
             reason=CreditTransaction.Reason.SUBSCRIPTION,
         )
-        return user, created
+        # A guest account was created with no password, so this is the only way
+        # back in from another browser.
+        needs_welcome = created and not user.has_usable_password()
+
+    # Outside the transaction: a slow SMTP server must not hold the row locks.
+    if needs_welcome and send_guest_welcome(user, plan["credits"]):
+        Subscription.objects.filter(pk=subscription.pk).update(
+            welcome_email_sent=True
+        )
+
+    return user, created
 
 
 class ConfigView(APIView):
@@ -778,6 +838,9 @@ class StripeClaimView(APIView):
                 "email": email,
                 "credits": account.balance,
                 "user": _user_payload(user),
+                # Whether the "set a password" email actually went out, so the
+                # screen only promises a message that exists.
+                "welcome_email_sent": subscription.welcome_email_sent,
             }
         )
 

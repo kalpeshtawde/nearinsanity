@@ -246,6 +246,30 @@ STRIPE_WEBHOOK_SECRET = os.environ.get("STRIPE_WEBHOOK_SECRET", "")
 # Where Stripe redirects back to after a successful payment (the frontend).
 FRONTEND_URL = os.environ.get("FRONTEND_URL", FRONTEND_ORIGIN)
 
+# Transactional email. The storefront sends one kind of message today: the
+# "your pack is ready, here is a link to set a password" note for guest buyers,
+# whose account was created from the address Stripe collected.
+#
+# With no EMAIL_HOST nothing is sent (gallery.emails returns early) and the
+# claim screen stops promising an email, so a half-configured deploy cannot
+# tell a buyer to check an inbox that will never receive anything.
+EMAIL_HOST = os.environ.get("EMAIL_HOST", "")
+EMAIL_PORT = int(os.environ.get("EMAIL_PORT", "587"))
+EMAIL_HOST_USER = os.environ.get("EMAIL_HOST_USER", "")
+EMAIL_HOST_PASSWORD = os.environ.get("EMAIL_HOST_PASSWORD", "")
+EMAIL_USE_TLS = os.environ.get("EMAIL_USE_TLS", "1") == "1"
+EMAIL_USE_SSL = os.environ.get("EMAIL_USE_SSL", "0") == "1"
+EMAIL_TIMEOUT = 10
+DEFAULT_FROM_EMAIL = os.environ.get(
+    "DEFAULT_FROM_EMAIL", "Near Insanity <info@nearinsanity.com>"
+)
+EMAIL_ENABLED = bool(EMAIL_HOST)
+EMAIL_BACKEND = (
+    "django.core.mail.backends.smtp.EmailBackend"
+    if EMAIL_ENABLED
+    else "django.core.mail.backends.console.EmailBackend"
+)
+
 
 # Production hardening (applied when DJANGO_DEBUG=0; the site is served
 # behind nginx with TLS terminated at the edge).

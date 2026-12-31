@@ -37,6 +37,12 @@ exercise the simulated-credits path wrap the class in
 - **There is no chat widget.** The third-party chat embed was removed from the
   site and from the privacy policy; do not add one back without a price source
   that cannot drift from `plans.py`.
+- **Email is a checkout dependency, not a nicety.** A guest buyer's account is
+  created with no password, so the welcome email is the only way back in from
+  another browser. Without `EMAIL_HOST` nothing is sent and the claim screen
+  stops promising a message (it reads `welcome_email_sent` from the claim
+  response), so a half-configured deploy cannot tell a buyer to check an inbox
+  that will never receive anything.
 - **Guest checkout is the default purchase path.** Anonymous buyers go straight
   to Stripe (`/api/v1/stripe/guest-checkout-session/`); the account is created
   from the email Stripe collected and claimed once at
@@ -57,4 +63,5 @@ exercise the simulated-credits path wrap the class in
 | Prices (frontend) | `src/pages/cartoon-data.ts` |
 | Prices + plans (backend) | `backend/gallery/plans.py` |
 | Checkout / Stripe / webhooks | `backend/gallery/views.py` |
+| Welcome + password email | `backend/gallery/emails.py` |
 | Models, newsletter list | `backend/gallery/models.py` |

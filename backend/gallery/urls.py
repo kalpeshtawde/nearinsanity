@@ -26,6 +26,11 @@ urlpatterns = [
         views.SetPasswordView.as_view(),
         name="auth-set-password",
     ),
+    path(
+        "auth/set-password-with-token/",
+        views.SetPasswordWithTokenView.as_view(),
+        name="auth-set-password-with-token",
+    ),
     path("newsletter/", views.NewsletterSubscribeView.as_view(), name="newsletter"),
     path("me/", views.MeView.as_view(), name="me"),
     path("subscribe/", views.SubscribeView.as_view(), name="subscribe"),

@@ -50,6 +50,9 @@ cp backend/.env.production.example backend/.env
 #   DB_* values above (DB_PORT=5432)
 #   Stripe: STRIPE_PRICE_SINGLE/10/50/MEMBERSHIP, STRIPE_SECRET_KEY,
 #           STRIPE_WEBHOOK_SECRET (see the Stripe section below)
+#   Mail:   EMAIL_HOST, EMAIL_PORT, EMAIL_HOST_USER, EMAIL_HOST_PASSWORD,
+#           EMAIL_USE_TLS, DEFAULT_FROM_EMAIL — required for guest checkout,
+#           since the welcome email is the buyer's only way to set a password
 ```
 
 ### 2b. Stripe (live mode)
