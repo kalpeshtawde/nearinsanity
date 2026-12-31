@@ -25,6 +25,8 @@ export type IconName =
   | 'pause'
   | 'mail'
   | 'instagram'
+  | 'facebook'
+  | 'linkedin'
   | 'tiktok'
   | 'youtube'
   | 'pinterest'
@@ -138,6 +140,21 @@ const PATHS: Record<IconName, ReactNode> = {
       <rect x="3" y="3" width="18" height="18" rx="5" />
       <circle cx="12" cy="12" r="4" />
       <circle cx="17" cy="7" r="1" fill="currentColor" stroke="none" />
+    </>
+  ),
+  facebook: (
+    <>
+      <rect x="3" y="3" width="18" height="18" rx="5" />
+      <path d="M15 8h-1.4A1.6 1.6 0 0 0 12 9.6V17" />
+      <path d="M9.8 12.4h4.4" />
+    </>
+  ),
+  linkedin: (
+    <>
+      <rect x="3" y="3" width="18" height="18" rx="4" />
+      <path d="M8 10.6V16" />
+      <circle cx="8" cy="7.9" r="0.9" fill="currentColor" stroke="none" />
+      <path d="M12 16v-3.1a1.9 1.9 0 0 1 3.8 0V16" />
     </>
   ),
   tiktok: (

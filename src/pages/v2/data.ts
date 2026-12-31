@@ -340,14 +340,34 @@ export const CONTACT = {
  */
 export const SOCIALS: {
   name: string;
-  icon: 'instagram' | 'tiktok' | 'youtube' | 'pinterest' | 'x';
+  icon: 'facebook' | 'instagram' | 'tiktok' | 'linkedin' | 'x';
   href?: string;
 }[] = [
-  { name: 'Instagram', icon: 'instagram' },
-  { name: 'TikTok', icon: 'tiktok' },
-  { name: 'YouTube', icon: 'youtube' },
-  { name: 'Pinterest', icon: 'pinterest' },
-  { name: 'X', icon: 'x' },
+  {
+    name: 'Facebook',
+    icon: 'facebook',
+    href: 'https://www.facebook.com/profile.php?id=61597552833741',
+  },
+  {
+    name: 'Instagram',
+    icon: 'instagram',
+    href: 'https://www.instagram.com/bob40988379/',
+  },
+  {
+    name: 'TikTok',
+    icon: 'tiktok',
+    href: 'https://www.tiktok.com/@ilikebobbyj',
+  },
+  {
+    name: 'LinkedIn',
+    icon: 'linkedin',
+    href: 'https://www.linkedin.com/in/bob-johnson-761017456/',
+  },
+  {
+    name: 'X',
+    icon: 'x',
+    href: 'https://x.com/ilikebob2qe',
+  },
 ];
 
 /** Sample captions for the caption-contest demo (preview only). */
