@@ -110,6 +110,16 @@ export function CartoonPreview({ route }: { route: string }) {
     };
   }, []);
 
+  // The floating selection bar belongs to the shopping pages; on the account
+  // page it competes with "download all" and offers to check out nothing.
+  const showsSelection =
+    route === 'gallery' ||
+    route === 'checkout' ||
+    route === 'pricing' ||
+    route === 'cartoon' ||
+    route === 'membership' ||
+    route.startsWith('packs/');
+
   return (
     <div className="ni2-root ni2-site">
       <style>{NI2_CSS}</style>
@@ -119,7 +129,7 @@ export function CartoonPreview({ route }: { route: string }) {
         <style>{LEGACY_V2_CSS}</style>
         <StripeReturnBanner />
         <main>{renderPage(route)}</main>
-        <SelectionBar atCheckout={route === 'checkout'} />
+        {showsSelection && <SelectionBar atCheckout={route === 'checkout'} />}
       </div>
       <SiteFooter />
     </div>

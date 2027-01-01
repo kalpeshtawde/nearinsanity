@@ -435,7 +435,9 @@ export const NI_CSS = `
 /* ---------------- Cartoon cards ---------------- */
 
 .ni-card {
-  display: block;
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
   width: 100%;
   text-align: left;
   background: var(--ni-paper-light);
@@ -454,7 +456,11 @@ export const NI_CSS = `
 }
 
 .ni-card__frame {
-  display: block;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 1 1 auto;
+  min-height: 0;
   background: #fff;
   border: 1.5px solid var(--ni-line);
   overflow: hidden;
@@ -463,7 +469,7 @@ export const NI_CSS = `
 .ni-card__frame img {
   display: block;
   width: 100%;
-  height: auto;
+  height: 100%;
   /* Full frame, captions and all — never cropped or overlaid. */
   object-fit: contain;
 }
@@ -520,7 +526,9 @@ export const NI_CSS = `
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
   gap: 30px;
-  align-items: start;
+  /* Cards stretch to the tallest in the row, so the buy/download button on
+     every card sits on the same line. */
+  align-items: stretch;
 }
 
 .ni-gallery-note {
@@ -1276,6 +1284,9 @@ export const NI_CSS = `
 
 .ni-card-wrap {
   position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
 }
 
 /* Checkbox pinned to the bottom-right corner of each gallery card. */
