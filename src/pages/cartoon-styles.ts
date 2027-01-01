@@ -1413,7 +1413,9 @@ export const NI_CSS = `
   align-items: center;
   justify-content: space-between;
   gap: 14px;
-  margin: 6px 0 26px;
+  /* auto side margins: the band section centres its children, and a bare
+     zero here would drop this strip out of line with the grid below it. */
+  margin: 6px auto 26px;
   padding: 14px 18px;
   border: 2px solid var(--ni-ink);
   border-radius: 6px;
